@@ -1,0 +1,140 @@
+name: Windows self-signed preview
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Preview version label (MAJOR.MINOR.PATCH[-suffix])
+        required: false
+        default: 0.1.0-selfsigned.0
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-selfsigned-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test-sign:
+    name: Build, test, and self-sign Windows preview
+    runs-on: windows-2022
+    timeout-minutes: 60
+
+    env:
+      PREVIEW_VERSION: ${{ github.event.inputs.version || '0.1.0-selfsigned.0' }}
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: '1.25.0'
+          cache: true
+          cache-dependency-path: |
+            go.sum
+            tools/ui-spike/wails-v2/go.sum
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tools/ui-spike/wails-v2/frontend/package-lock.json
+
+      - name: Install Wails CLI
+        shell: pwsh
+        run: |
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.0
+          $gobin = Join-Path (go env GOPATH) 'bin'
+          "$gobin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          if (!(Test-Path (Join-Path $gobin 'wails.exe'))) { throw 'Pinned Wails CLI installation failed.' }
+
+      - name: Run root Go tests
+        shell: pwsh
+        run: go test -count=1 ./...
+
+      - name: Run Wails module tests
+        shell: pwsh
+        working-directory: tools/ui-spike/wails-v2
+        run: go test -count=1 ./...
+
+      - name: Install frontend dependencies
+        shell: pwsh
+        working-directory: tools/ui-spike/wails-v2/frontend
+        run: npm ci
+
+      - name: Build PhotoBooth Windows executable
+        shell: pwsh
+        run: .\run-photobooth.ps1 -NoLaunch
+
+      - name: Run third-party notices package smoke
+        shell: pwsh
+        run: .\tools\release\windows\release-third-party-notices-smoke.ps1
+
+      - name: Create self-signed preview ZIP and checksum
+        shell: pwsh
+        run: .\tools\release\windows\New-PhotoBoothSelfSignedPreview.ps1 -Version "$env:PREVIEW_VERSION" -OutputDirectory "$env:RUNNER_TEMP\PhotoBooth-selfsigned" -TimestampServer ''
+
+      - name: Verify artifact signature, certificate, and checksums
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'PhotoBooth-selfsigned'
+          $zip = Get-ChildItem $out -Filter '*.zip' | Select-Object -First 1
+          if (!$zip) { throw 'Self-signed preview ZIP was not produced.' }
+          $checksum = (Get-Content ($zip.FullName + '.sha256') -Raw).Trim()
+          $expectedZipHash = ($checksum -split '\s+')[0].ToLowerInvariant()
+          $actualZipHash = (Get-FileHash $zip.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualZipHash -ne $expectedZipHash) { throw 'ZIP checksum verification failed.' }
+
+          $verifyRoot = Join-Path $env:RUNNER_TEMP 'PhotoBooth-selfsigned-verify'
+          New-Item -ItemType Directory -Path $verifyRoot -Force | Out-Null
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath $verifyRoot -Force
+          $info = Get-Content (Join-Path $verifyRoot 'self-sign-build-info.json') -Raw | ConvertFrom-Json
+          $certPath = Join-Path $verifyRoot 'PhotoBooth-self-signed-preview.cer'
+          $cert = [Security.Cryptography.X509Certificates.X509Certificate2]::new($certPath)
+          if ($cert.Thumbprint.ToUpperInvariant() -ne $info.signer_thumbprint.ToUpperInvariant()) { throw 'Certificate thumbprint mismatch.' }
+          $thumb = $cert.Thumbprint.ToUpperInvariant()
+          $rootAdded = $false
+          $publisherAdded = $false
+          try {
+            Import-Certificate -FilePath $certPath -CertStoreLocation 'Cert:\CurrentUser\Root' | Out-Null
+            $rootAdded = $true
+            Import-Certificate -FilePath $certPath -CertStoreLocation 'Cert:\CurrentUser\TrustedPublisher' | Out-Null
+            $publisherAdded = $true
+            foreach ($name in @('PhotoBooth.exe','manage-smb-remote-admin.ps1')) {
+              $sig = Get-AuthenticodeSignature -FilePath (Join-Path $verifyRoot $name)
+              if ($sig.Status -ne [Management.Automation.SignatureStatus]::Valid -or !$sig.SignerCertificate -or $sig.SignerCertificate.Thumbprint.ToUpperInvariant() -ne $thumb) { throw "Authenticode verification failed for $name : $($sig.Status)" }
+            }
+            Get-Content (Join-Path $verifyRoot 'SHA256SUMS.txt') | ForEach-Object {
+              $parts = $_ -split '\s{2,}', 2
+              if ($parts.Count -ne 2) { throw 'Malformed SHA256SUMS entry.' }
+              $file = Join-Path $verifyRoot $parts[1]
+              $actual = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
+              if ($actual -ne $parts[0].ToLowerInvariant()) { throw "SHA-256 mismatch: $($parts[1])" }
+            }
+          }
+          finally {
+            if ($publisherAdded) { Remove-Item "Cert:\CurrentUser\TrustedPublisher\$thumb" -Force -ErrorAction SilentlyContinue }
+            if ($rootAdded) { Remove-Item "Cert:\CurrentUser\Root\$thumb" -Force -ErrorAction SilentlyContinue }
+            $cert.Dispose()
+          }
+          Remove-Item $verifyRoot -Recurse -Force
+          Write-Output "SELF_SIGNED_ARTIFACT_VERIFICATION=PASS"
+          Write-Output "SELF_SIGNED_CERT_THUMBPRINT=$thumb"
+
+      - name: Upload self-signed preview artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: PhotoBooth-self-signed-preview-windows-amd64
+          path: |
+            ${{ runner.temp }}/PhotoBooth-selfsigned/*.zip
+            ${{ runner.temp }}/PhotoBooth-selfsigned/*.zip.sha256
+          if-no-files-found: error
+          retention-days: 14

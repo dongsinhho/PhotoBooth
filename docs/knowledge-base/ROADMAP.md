@@ -891,3 +891,15 @@ See updated `THIRD_PARTY_NOTICES.md`, `HANDOFF_2026-11-26-license-audit.md` and 
 - Native replacement is bounded by the existing `camera.Provider` adapter, but still needs COM ABI/resource ownership, source-reader streaming and locked-OS-thread lifecycle implementation; it requires Windows camera/hotplug hardware regression. Keep implementation unchanged until the policy interpretation is received.
 
 **Next action:** Product owner sends the prepared email to `support@signpath.io` (or asks to use a connected mail provider). Keep SignPath application/workflow/secrets blocked until there is written clarification and, later, formal acceptance.
+
+
+## 2026-12-02 - Temporary GitHub Actions self-signed Preview pipeline
+
+- Product owner confirmed SignPath inquiry email sent; response pending.
+- Added `.github/workflows/windows-selfsigned-preview.yml`: Windows 2022 GitHub-hosted runner, pinned full SHA actions (checkout/setup-go/setup-node/upload-artifact), root Go tests, Wails module tests, npm ci, Wails CLI v2.17.0 install, source build, third-party notice package smoke, self-signed portable ZIP creation, certificate/signature/SHA256 verification, 14-day Actions artifact retention.
+- Added `tools/release/windows/New-PhotoBoothSelfSignedPreview.ps1`. It creates a temporary RSA-3072 Code Signing certificate, exports public CER only, signs PhotoBooth.exe and SMB helper, emits build metadata and hashes, packages license notices, and removes certificate from CurrentUser stores and temp stage in finally.
+- Self-signed certificate is not added to `Release.Common.ps1` publisher trust pins; production installer trust remains unchanged. No PFX/private key is packaged. The self-signed preview is not production and may still trigger SmartScreen.
+- Local self-sign smoke (2026-12-02, `-SkipBuild -TimestampServer ''`) passed. Authenticode for EXE/helper and internal SHA sums passed after temporary CurrentUser trust. Certificate and verification temp cleanup were checked.
+- Root Go tests and Wails Go tests passed. Third-party notices package smoke passed. PowerShell AST parse and workflow YAML parse (Go yaml.v3) passed. Pinned Wails CLI installation was tested in isolated GOBIN and reported v2.17.0; test GOBIN removed.
+- Local `release-signing-smoke.ps1` hung during a later regression attempt and was terminated; it is not included in the new workflow. Existing smoke had passed in a previous checkpoint, but this turn's attempt is not claimed as PASS.
+- GitHub Actions itself has not run because the workflow is not yet pushed. First CI run remains pending.
