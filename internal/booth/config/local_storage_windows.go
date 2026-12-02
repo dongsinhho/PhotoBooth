@@ -23,6 +23,7 @@ var (
 	getDriveTypeW            = syscall.NewLazyDLL("kernel32.dll").NewProc("GetDriveTypeW")
 	createFileW              = syscall.NewLazyDLL("kernel32.dll").NewProc("CreateFileW")
 	getFinalPathNameByHandle = syscall.NewLazyDLL("kernel32.dll").NewProc("GetFinalPathNameByHandleW")
+	getLongPathNameW         = syscall.NewLazyDLL("kernel32.dll").NewProc("GetLongPathNameW")
 )
 
 // validateLocalStoragePath prevents local-only mode from writing session or
@@ -143,8 +144,45 @@ func windowsFinalPath(handle syscall.Handle) (string, error) {
 	if length >= uintptr(len(buffer)) {
 		return "", errors.New("resolved Windows storage path exceeds the supported path buffer")
 	}
-	path := syscall.UTF16ToString(buffer[:length])
-	return normalizeWindowsFinalPath(path), nil
+	path := normalizeWindowsFinalPath(syscall.UTF16ToString(buffer[:length]))
+	// GetFinalPathNameByHandleW can return an 8.3 alias (for example
+	// RUNNER~1) while filepath.Abs returns the long directory name. Expand
+	// short names before comparing the requested path with its resolved
+	// target. GetLongPathNameW preserves junction paths rather than following
+	// them, so genuine reparse-point redirection remains detectable.
+	return normalizeWindowsLongPath(path)
+}
+
+func normalizeWindowsLongPath(path string) (string, error) {
+	path = normalizeWindowsFinalPath(path)
+	upper := strings.ToUpper(path)
+	// UNC paths are handled separately by local-storage validation. Volume
+	// GUID and device paths are already canonical volume identities.
+	if isWindowsUNCPath(path) || strings.HasPrefix(upper, "\\\\?\\VOLUME{") ||
+		strings.HasPrefix(upper, "\\\\.\\") {
+		return path, nil
+	}
+
+	name, err := syscall.UTF16PtrFromString(path)
+	if err != nil {
+		return "", err
+	}
+	buffer := make([]uint16, 32768)
+	length, _, callErr := getLongPathNameW.Call(
+		uintptr(unsafe.Pointer(name)),
+		uintptr(unsafe.Pointer(&buffer[0])),
+		uintptr(len(buffer)),
+	)
+	if length == 0 {
+		if callErr != syscall.Errno(0) {
+			return "", fmt.Errorf("GetLongPathNameW(%q): %w", path, callErr)
+		}
+		return "", fmt.Errorf("GetLongPathNameW(%q) returned an empty path", path)
+	}
+	if length >= uintptr(len(buffer)) {
+		return "", errors.New("expanded Windows storage path exceeds the supported path buffer")
+	}
+	return normalizeWindowsFinalPath(syscall.UTF16ToString(buffer[:length])), nil
 }
 
 func isWindowsUNCPath(path string) bool {
