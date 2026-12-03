@@ -665,7 +665,15 @@ func seedQueuedPrinterAttemptForResolutionTest(t *testing.T, app *App, sessionID
 	return sessionDir
 }
 
+func requireWindowsPrinterResolution(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		t.Skip("printer queue resolution is Windows Preview-only")
+	}
+}
+
 func TestResolvePrinterAttemptRequiresQueueAbsenceAndWritesAudit(t *testing.T) {
+	requireWindowsPrinterResolution(t)
 	app := newRecoveryTestApp(t)
 	const sessionID = "a123456789abcdef0123456789abcdef"
 	const attemptID = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -708,6 +716,7 @@ func TestResolvePrinterAttemptRequiresQueueAbsenceAndWritesAudit(t *testing.T) {
 }
 
 func TestResolvePrinterAttemptRefusesWhileQueueJobIsStillListed(t *testing.T) {
+	requireWindowsPrinterResolution(t)
 	app := newRecoveryTestApp(t)
 	const sessionID = "b123456789abcdef0123456789abcdef"
 	const attemptID = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
@@ -732,6 +741,7 @@ func TestResolvePrinterAttemptRefusesWhileQueueJobIsStillListed(t *testing.T) {
 }
 
 func TestResolvePrinterAttemptKeepsStalePrintLockInspectOnly(t *testing.T) {
+	requireWindowsPrinterResolution(t)
 	app := newRecoveryTestApp(t)
 	const sessionID = "c123456789abcdef0123456789abcdef"
 	const attemptID = "cccccccccccccccccccccccccccccccc"
@@ -774,6 +784,7 @@ func TestResolvePrinterAttemptKeepsStalePrintLockInspectOnly(t *testing.T) {
 }
 
 func TestResolvePrinterAttemptCanCloseAsUnknownEvenWhenQueueJobRemains(t *testing.T) {
+	requireWindowsPrinterResolution(t)
 	app := newRecoveryTestApp(t)
 	const sessionID = "d123456789abcdef0123456789abcdef"
 	const attemptID = "dddddddddddddddddddddddddddddddd"
