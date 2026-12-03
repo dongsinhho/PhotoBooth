@@ -29,8 +29,6 @@ $helperSource = Join-Path $repoRoot 'tools\self-service\manage-smb-remote-admin.
 $licenseCollector = Join-Path $PSScriptRoot 'Collect-PhotoBoothThirdPartyNotices.ps1'
 $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ('photobooth-selfsigned-' + [guid]::NewGuid().ToString('N'))
 $certificate = $null
-$rootAdded = $false
-$publisherAdded = $false
 
 try {
     $scriptTimer = [Diagnostics.Stopwatch]::StartNew()
@@ -82,15 +80,10 @@ try {
     Export-Certificate -Cert $certificate -FilePath $publicCertificatePath -Type CERT | Out-Null
     Write-Host 'SELF_SIGNED_STAGE=export-certificate:complete'
 
-    # Trust is added only to this temporary build/test environment so Windows
-    # can validate the signature mechanics. The public certificate is included
-    # in the artifact; no private key/PFX is exported.
-    Write-Host 'SELF_SIGNED_STAGE=trust-certificate:start'
-    Import-Certificate -FilePath $publicCertificatePath -CertStoreLocation 'Cert:\CurrentUser\Root' | Out-Null
-    $rootAdded = $true
-    Import-Certificate -FilePath $publicCertificatePath -CertStoreLocation 'Cert:\CurrentUser\TrustedPublisher' | Out-Null
-    $publisherAdded = $true
-    Write-Host 'SELF_SIGNED_STAGE=trust-certificate:complete'
+    # Do not modify Windows trust stores in CI. The self-signed certificate
+    # remains untrusted by design; Authenticode hash and signer checks below
+    # validate integrity without treating this preview as a trusted publisher.
+    Write-Host 'SELF_SIGNED_STAGE=trust-store-installation:skipped'
 
     foreach ($fileName in @('PhotoBooth.exe', 'manage-smb-remote-admin.ps1')) {
         $filePath = Join-Path $stage $fileName
@@ -103,18 +96,25 @@ try {
         if (![string]::IsNullOrWhiteSpace($TimestampServer)) {
             $signParams.TimestampServer = $TimestampServer
         }
-        Write-Host "SELF_SIGNED_STAGE=sign-$fileName:start"
+        Write-Host "SELF_SIGNED_STAGE=sign-${fileName}:start"
         $signResult = Set-AuthenticodeSignature @signParams
-        if ($signResult.Status -ne [Management.Automation.SignatureStatus]::Valid) {
+        $untrustedRootMessage = 'A certificate chain processed, but terminated in a root certificate which is not trusted by the trust provider'
+        $signStatusIsAcceptable = $signResult.Status -eq [Management.Automation.SignatureStatus]::Valid -or
+            ($signResult.Status -eq [Management.Automation.SignatureStatus]::UnknownError -and
+             $signResult.StatusMessage -like "*$untrustedRootMessage*")
+        if (!$signStatusIsAcceptable) {
             throw "Authenticode signing failed for $fileName : $($signResult.Status) $($signResult.StatusMessage)"
         }
         $verified = Get-AuthenticodeSignature -FilePath $filePath -ErrorAction Stop
-        if ($verified.Status -ne [Management.Automation.SignatureStatus]::Valid -or
+        $verificationStatusIsAcceptable = $verified.Status -eq [Management.Automation.SignatureStatus]::Valid -or
+            ($verified.Status -eq [Management.Automation.SignatureStatus]::UnknownError -and
+             $verified.StatusMessage -like "*$untrustedRootMessage*")
+        if (!$verificationStatusIsAcceptable -or
             !$verified.SignerCertificate -or
             $verified.SignerCertificate.Thumbprint.ToUpperInvariant() -ne $thumbprint) {
-            throw "Authenticode verification failed or signer thumbprint mismatched for $fileName."
+            throw "Authenticode verification failed or signer thumbprint mismatched for $fileName : $($verified.Status) $($verified.StatusMessage)"
         }
-        Write-Host "SELF_SIGNED_STAGE=sign-$fileName:complete status=$($verified.Status)"
+        Write-Host "SELF_SIGNED_STAGE=sign-${fileName}:complete status=$($verified.Status)"
     }
 
     $revision = 'unknown'
@@ -193,12 +193,6 @@ catch {
 }
 finally {
     if ($certificate) {
-        if ($publisherAdded) {
-            Remove-Item -LiteralPath ('Cert:\CurrentUser\TrustedPublisher\' + $certificate.Thumbprint) -Force -ErrorAction SilentlyContinue
-        }
-        if ($rootAdded) {
-            Remove-Item -LiteralPath ('Cert:\CurrentUser\Root\' + $certificate.Thumbprint) -Force -ErrorAction SilentlyContinue
-        }
         Remove-Item -LiteralPath ('Cert:\CurrentUser\My\' + $certificate.Thumbprint) -Force -ErrorAction SilentlyContinue
         $certificate.Dispose()
     }
