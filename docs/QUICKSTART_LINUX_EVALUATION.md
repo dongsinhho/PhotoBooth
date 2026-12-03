@@ -223,3 +223,9 @@ Revalidated on ShinPc / Ubuntu 26.04.1 WSL2, kernel `6.18.58.1-microsoft-standar
 - Root `go test -count=1 ./...`, `go vet ./...` and Linux/amd64 CGO-disabled `go build ./...` passed on this WSL2 run.
 
 This is repeatable Linux mount/runtime evidence for the WSL2 environment only. It does not validate a native Ubuntu USB controller, physical Linux camera capture, printer output, unknown remote FUSE types, or production Linux deployment. Keep guest sessions/photos on distro ext4 (for example under `/home`), not under `/mnt/c`.
+
+## Automated Linux CI build preview
+
+The GitHub Actions workflow `.github/workflows/linux-build.yml` runs on pushes to `main`, pull requests and manual dispatch. It uses an Ubuntu 24.04 amd64 runner to install GTK3/WebKit2GTK 4.1, run the root Go tests, build the frontend, run the isolated Wails module tests, and compile the Linux amd64 Wails executable. It verifies the ELF architecture and checks that `ldd` reports no unresolved shared libraries before uploading `PhotoBooth-linux-amd64-evaluation` with a SHA-256 checksum.
+
+The CI artifact is an evaluation binary, not a `.deb`, installer or production release. The CI runner is Ubuntu 24.04; it is a separate compile check from the local Ubuntu 26.04.1 WSL2 evaluation described above. A successful build does not validate a physical Ubuntu desktop, camera capture, printer integration, kiosk deployment, auto-start, installation/update, native USB behavior or production support. The artifact is retained by GitHub Actions for 14 days.

@@ -1,0 +1,117 @@
+name: Linux amd64 build preview
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    name: Build and test Linux amd64 preview
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install GTK3 and WebKit2GTK 4.1 build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+          pkg-config --modversion gtk+-3.0
+          pkg-config --modversion webkit2gtk-4.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: '1.25.0'
+          cache: true
+          cache-dependency-path: |
+            go.sum
+            tools/ui-spike/wails-v2/go.sum
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tools/ui-spike/wails-v2/frontend/package-lock.json
+
+      - name: Run root Go tests
+        run: go test -count=1 ./...
+
+      - name: Install frontend dependencies
+        working-directory: tools/ui-spike/wails-v2/frontend
+        run: npm ci
+
+      - name: Build frontend assets
+        working-directory: tools/ui-spike/wails-v2/frontend
+        run: npm run build
+
+      - name: Run Wails module tests
+        working-directory: tools/ui-spike/wails-v2
+        run: go test -count=1 -tags webkit2_41 ./...
+
+      - name: Install pinned Wails CLI
+        run: |
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          "$(go env GOPATH)/bin/wails" version
+
+      - name: Build Linux amd64 executable
+        working-directory: tools/ui-spike/wails-v2
+        run: wails build -clean -platform linux/amd64 -tags webkit2_41 -o PhotoBooth
+
+      - name: Verify ELF and runtime links; prepare preview archive
+        run: |
+          set -euo pipefail
+          binary="tools/ui-spike/wails-v2/build/bin/PhotoBooth"
+          test -x "$binary"
+          file "$binary" | tee /tmp/photobooth-file.txt
+          grep -q 'ELF 64-bit.*x86-64' /tmp/photobooth-file.txt
+          ldd "$binary" | tee /tmp/photobooth-ldd.txt
+          if grep -q 'not found' /tmp/photobooth-ldd.txt; then
+            echo 'Unresolved shared library dependency detected.' >&2
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/PhotoBooth-linux-amd64"
+          install -m 0755 "$binary" "$RUNNER_TEMP/PhotoBooth-linux-amd64/PhotoBooth"
+          mkdir -p "$RUNNER_TEMP/PhotoBooth-linux-amd64/docs"
+          install -m 0644 docs/QUICKSTART_LINUX_EVALUATION.md "$RUNNER_TEMP/PhotoBooth-linux-amd64/docs/QUICKSTART_LINUX_EVALUATION.md"
+          cat > "$RUNNER_TEMP/PhotoBooth-linux-amd64/README.txt" <<'EOF'
+          PhotoBooth Linux amd64 evaluation build
+
+          This is an experimental Wails UI build artifact for Linux x86_64.
+          It is not a production release or a supported Linux installer.
+
+          Host requirements: Ubuntu 24.04+ amd64 with a graphical desktop,
+          GTK3 and WebKit2GTK 4.1 runtime libraries. The build was linked
+          against the runner's system libraries; do not assume portability
+          to other distributions without testing.
+
+          Camera capture, printer integration, kiosk deployment, autostart,
+          installation/update and native Ubuntu USB camera behavior are not
+          certified by this artifact. See docs/QUICKSTART_LINUX_EVALUATION.md.
+          EOF
+          cd "$RUNNER_TEMP"
+          tar -czf PhotoBooth-linux-amd64.tar.gz PhotoBooth-linux-amd64
+          sha256sum PhotoBooth-linux-amd64.tar.gz > PhotoBooth-linux-amd64.tar.gz.sha256
+
+      - name: Upload Linux evaluation artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: PhotoBooth-linux-amd64-evaluation
+          path: |
+            ${{ runner.temp }}/PhotoBooth-linux-amd64.tar.gz
+            ${{ runner.temp }}/PhotoBooth-linux-amd64.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 14
