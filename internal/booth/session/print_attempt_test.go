@@ -54,11 +54,12 @@ func TestPrintAttemptTransitionsPersistAndBlockAmbiguousRetry(t *testing.T) {
 	}
 
 	uncertain := validPrintTestManifest()
-	uncertainAttempt := validPrintTestAttempt(uncertain, firstID, PrintStatusSubmitting, now)
+	uncertainNow := uncertain.CreatedAt
+	uncertainAttempt := validPrintTestAttempt(uncertain, firstID, PrintStatusSubmitting, uncertainNow)
 	if err := BeginPrintAttempt(&uncertain, uncertainAttempt); err != nil {
 		t.Fatal(err)
 	}
-	if err := FinishPrintAttempt(&uncertain, firstID, PrintStatusUncertain, "102", "EndDoc returned an error", now.Add(time.Second)); err != nil {
+	if err := FinishPrintAttempt(&uncertain, firstID, PrintStatusUncertain, "102", "EndDoc returned an error", uncertainNow.Add(time.Second)); err != nil {
 		t.Fatalf("FinishPrintAttempt uncertain: %v", err)
 	}
 	if err := BeginPrintAttempt(&uncertain, second); err == nil {

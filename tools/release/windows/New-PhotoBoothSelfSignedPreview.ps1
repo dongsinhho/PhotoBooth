@@ -33,19 +33,25 @@ $rootAdded = $false
 $publisherAdded = $false
 
 try {
+    $scriptTimer = [Diagnostics.Stopwatch]::StartNew()
+    Write-Output "SELF_SIGN_PHASE=START UTC=$([DateTime]::UtcNow.ToString('o'))"
     if (!$SkipBuild) {
+        Write-Output 'SELF_SIGN_PHASE=BUILD_BEGIN'
         Write-Host 'Building the Windows Wails application from source...'
         & (Join-Path $repoRoot 'run-photobooth.ps1') -NoLaunch
         if ($LASTEXITCODE -ne 0) {
             throw "PhotoBooth build failed with exit code $LASTEXITCODE."
         }
+        Write-Output "SELF_SIGN_PHASE=BUILD_END ELAPSED=$($scriptTimer.Elapsed)"
     }
+    Write-Output 'SELF_SIGN_PHASE=VALIDATE_INPUTS'
     foreach ($source in @($exeSource, $helperSource, $licenseCollector)) {
         if (!(Test-Path -LiteralPath $source -PathType Leaf)) {
             throw "Required self-sign preview input is missing: $source"
         }
     }
 
+    Write-Output 'SELF_SIGN_PHASE=STAGE_BEGIN'
     New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
     $stage = Join-Path $tempRoot 'payload'
     New-Item -ItemType Directory -Path $stage -Force | Out-Null
@@ -54,14 +60,17 @@ try {
     Copy-Item -LiteralPath (Join-Path $repoRoot 'LICENSE') -Destination (Join-Path $stage 'LICENSE.txt')
     Copy-Item -LiteralPath (Join-Path $repoRoot 'THIRD_PARTY_NOTICES.md') -Destination (Join-Path $stage 'THIRD_PARTY_NOTICES.md')
     Write-Host 'SELF_SIGNED_STAGE=collect-third-party-notices:start'
+    Write-Output 'SELF_SIGN_PHASE=LICENSE_COLLECTION_BEGIN'
     & $licenseCollector -OutputPath (Join-Path $stage 'THIRD_PARTY_LICENSES.txt')
     if ($LASTEXITCODE -ne 0) {
         throw 'Third-party license collection failed; refusing to sign/package an incomplete notice bundle.'
     }
     Write-Host 'SELF_SIGNED_STAGE=collect-third-party-notices:complete'
+    Write-Output "SELF_SIGN_PHASE=LICENSE_COLLECTION_END ELAPSED=$($scriptTimer.Elapsed)"
 
     $subject = 'CN=PhotoBooth Self-Signed Preview, O=PhotoBooth Project'
     Write-Host 'SELF_SIGNED_STAGE=create-certificate:start'
+    Write-Output "SELF_SIGN_PHASE=CERTIFICATE_CREATE_BEGIN ELAPSED=$($scriptTimer.Elapsed)"
     $certificate = New-SelfSignedCertificate -Subject $subject -CertStoreLocation 'Cert:\CurrentUser\My' -Type CodeSigningCert -KeyAlgorithm RSA -KeyLength 3072 -HashAlgorithm SHA256 -NotAfter (Get-Date).AddYears(2)
     Write-Host 'SELF_SIGNED_STAGE=create-certificate:complete'
     if (!$certificate -or !$certificate.HasPrivateKey) {

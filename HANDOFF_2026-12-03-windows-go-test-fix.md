@@ -58,3 +58,12 @@ GitHub Actions run 46932266736 failed at the root Go test step on Windows 2022. 
 - The last logged output came from third-party license collection. The script did not emit stage-level logs after that point, so the precise blocking operation was not yet identifiable; certificate creation, Authenticode signing/verification, payload hashing, or ZIP compression remained possible.
 - Diagnostic follow-up: add stage markers around each certificate/signing/checksum/archive operation; cap this packaging step at 10 minutes; pass `-SkipBuild` because the workflow already built the executable in the preceding step.
 - The cancellation is consistent with the job-level 60-minute timeout. Do not call packaging/signing successful until a later hosted run reaches signature verification and artifact upload.
+
+## GitHub Actions run 47046884268 - print-attempt test timestamp race
+
+- Hosted Windows root Go tests failed in `TestPrintAttemptTransitionsPersistAndBlockAmbiguousRetry` with `manifest timestamps are invalid`; the workflow stopped before frontend build, Wails tests, Windows packaging, signing, and artifact upload.
+- Root cause: the test captured `now` before constructing a second manifest, then reused that earlier timestamp for the second manifest's print attempt. On a fast runner, the second manifest's `CreatedAt` could be later than the reused attempt timestamp, causing `UpdatedAt < CreatedAt`.
+- Test-only fix: derive `uncertainNow` from `uncertain.CreatedAt`; use it for the second manifest's submitting attempt and its completion timestamp.
+- ShinPc validation after fix: targeted test with `-count=100` PASS; full root `go test -count=1 ./...` PASS; `git diff --check` PASS.
+- Preserve the uncommitted local phase-level diagnostics in `tools/release/windows/New-PhotoBoothSelfSignedPreview.ps1`; they are intentionally excluded from this test-fix commit.
+- Next: push the isolated test fix and handoff update, then monitor the new hosted run. The packaging/signing timeout diagnosis remains unverified until the pipeline reaches that stage.
