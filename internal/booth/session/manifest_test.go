@@ -8,7 +8,9 @@ import (
 	"image/color"
 	"image/jpeg"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -167,6 +169,59 @@ func TestManifestRejectsUnknownFieldsAndIdentityMismatch(t *testing.T) {
 	manifest = recoveryTestManifest()
 	if err := WriteManifest(otherDir, manifest); err == nil {
 		t.Fatal("expected manifest/session directory identity mismatch")
+	}
+}
+
+func TestInspectRecoveryRootAcceptsEquivalentShortAndLongWindowsPaths(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows 8.3 path behavior")
+	}
+	root := filepath.Join(t.TempDir(), "sessions root")
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	commandFile := filepath.Join(t.TempDir(), "resolve-short-path.cmd")
+	command := "@echo off\r\nfor %%I in (\"" + root + "\") do @echo %%~sI\r\n"
+	if err := os.WriteFile(commandFile, []byte(command), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	output, err := exec.Command("cmd", "/d", "/c", commandFile).Output()
+	if err != nil {
+		t.Fatalf("resolve 8.3 alias for %q: %v", root, err)
+	}
+	shortRoot := strings.TrimSpace(string(output))
+	if shortRoot == "" {
+		t.Fatal("cmd returned an empty short path")
+	}
+	if strings.EqualFold(filepath.Clean(shortRoot), filepath.Clean(root)) {
+		t.Skipf("8.3 aliases are unavailable for temporary path %q", root)
+	}
+	if _, err := os.Stat(shortRoot); err != nil {
+		t.Fatalf("short path %q does not address the same directory: %v", shortRoot, err)
+	}
+	if _, err := InspectRecoveryRoot(shortRoot); err != nil {
+		t.Fatalf("InspectRecoveryRoot rejected equivalent 8.3 path %q (long path %q): %v", shortRoot, root, err)
+	}
+}
+
+func TestInspectRecoveryRootRejectsWindowsJunctionRoot(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows junction behavior")
+	}
+	parent := t.TempDir()
+	target := filepath.Join(parent, "real-sessions")
+	if err := os.MkdirAll(target, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	junction := filepath.Join(parent, "sessions-junction")
+	command := exec.Command("cmd", "/d", "/c", "mklink", "/J", junction, target)
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Skipf("directory junction creation is unavailable: %v (%s)", err, output)
+	}
+	t.Cleanup(func() { _ = os.Remove(junction) })
+
+	if _, err := InspectRecoveryRoot(junction); err == nil {
+		t.Fatalf("InspectRecoveryRoot(%q) accepted a directory junction as a sessions root", junction)
 	}
 }
 

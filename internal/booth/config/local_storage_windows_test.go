@@ -96,6 +96,10 @@ func TestResolveWindowsStorageTargetFollowsDirectoryJunction(t *testing.T) {
 		t.Fatalf("resolveWindowsStorageTarget(%q): %v", requested, err)
 	}
 	want := filepath.Join(target, "not-yet-created", "sessions")
+	want, err = NormalizeStoragePathNames(want)
+	if err != nil {
+		t.Fatalf("NormalizeStoragePathNames(%q): %v", want, err)
+	}
 	if !strings.EqualFold(got, want) {
 		t.Fatalf("resolved path=%q, want junction target %q", got, want)
 	}

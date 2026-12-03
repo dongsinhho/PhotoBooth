@@ -23,11 +23,27 @@ var (
 	getDriveTypeW            = syscall.NewLazyDLL("kernel32.dll").NewProc("GetDriveTypeW")
 	createFileW              = syscall.NewLazyDLL("kernel32.dll").NewProc("CreateFileW")
 	getFinalPathNameByHandle = syscall.NewLazyDLL("kernel32.dll").NewProc("GetFinalPathNameByHandleW")
+	getLongPathNameW         = syscall.NewLazyDLL("kernel32.dll").NewProc("GetLongPathNameW")
 )
 
 // validateLocalStoragePath prevents local-only mode from writing session or
 // guest output data to UNC shares, mapped network drives, or directory
 // reparse points whose resolved target is network-backed.
+// NormalizeStoragePathNames resolves case-insensitive drive-letter spelling and
+// expands 8.3 aliases without following junctions or symbolic links. It is
+// used when comparing a caller-supplied path with its fully resolved target.
+func NormalizeStoragePathNames(path string) (string, error) {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return "", errors.New("storage path is required")
+	}
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return "", fmt.Errorf("resolve storage path names: %w", err)
+	}
+	return normalizeWindowsLongPath(filepath.Clean(absolute))
+}
+
 func canonicalLocalStoragePath(path string) (string, error) {
 	path = normalizeWindowsFinalPath(filepath.Clean(path))
 	if isWindowsUNCPath(path) {
@@ -143,8 +159,65 @@ func windowsFinalPath(handle syscall.Handle) (string, error) {
 	if length >= uintptr(len(buffer)) {
 		return "", errors.New("resolved Windows storage path exceeds the supported path buffer")
 	}
-	path := syscall.UTF16ToString(buffer[:length])
-	return normalizeWindowsFinalPath(path), nil
+	path := normalizeWindowsFinalPath(syscall.UTF16ToString(buffer[:length]))
+	// GetFinalPathNameByHandleW can return an 8.3 alias (for example
+	// RUNNER~1) while filepath.Abs returns the long directory name. Expand
+	// short names before comparing the requested path with its resolved
+	// target. GetLongPathNameW preserves junction paths rather than following
+	// them, so genuine reparse-point redirection remains detectable.
+	return normalizeWindowsLongPath(path)
+}
+
+func normalizeWindowsLongPath(path string) (string, error) {
+	path = normalizeWindowsFinalPath(path)
+	upper := strings.ToUpper(path)
+	// UNC paths are handled separately by local-storage validation. Volume
+	// GUID and device paths are already canonical volume identities.
+	if isWindowsUNCPath(path) || strings.HasPrefix(upper, "\\\\?\\VOLUME{") ||
+		strings.HasPrefix(upper, "\\\\.\\") {
+		return path, nil
+	}
+
+	// GetLongPathNameW may fail when the requested storage directory has not
+	// been created yet. Expand the nearest existing ancestor and append the
+	// missing components afterwards, just like resolveWindowsStorageTarget.
+	candidate := path
+	var missing []string
+	for {
+		name, err := syscall.UTF16PtrFromString(candidate)
+		if err != nil {
+			return "", err
+		}
+		buffer := make([]uint16, 32768)
+		length, _, callErr := getLongPathNameW.Call(
+			uintptr(unsafe.Pointer(name)),
+			uintptr(unsafe.Pointer(&buffer[0])),
+			uintptr(len(buffer)),
+		)
+		if length > 0 {
+			if length >= uintptr(len(buffer)) {
+				return "", errors.New("expanded Windows storage path exceeds the supported path buffer")
+			}
+			resolved := normalizeWindowsFinalPath(syscall.UTF16ToString(buffer[:length]))
+			for i := len(missing) - 1; i >= 0; i-- {
+				resolved = filepath.Join(resolved, missing[i])
+			}
+			return filepath.Clean(resolved), nil
+		}
+		if !errors.Is(callErr, syscall.ERROR_FILE_NOT_FOUND) &&
+			!errors.Is(callErr, syscall.ERROR_PATH_NOT_FOUND) {
+			if callErr != syscall.Errno(0) {
+				return "", fmt.Errorf("GetLongPathNameW(%q): %w", candidate, callErr)
+			}
+			return "", fmt.Errorf("GetLongPathNameW(%q) returned an empty path", candidate)
+		}
+		parent := filepath.Dir(candidate)
+		if parent == candidate {
+			return "", fmt.Errorf("no existing ancestor while expanding Windows path %q", path)
+		}
+		missing = append(missing, filepath.Base(candidate))
+		candidate = parent
+	}
 }
 
 func isWindowsUNCPath(path string) bool {

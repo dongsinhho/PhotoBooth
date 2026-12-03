@@ -9,6 +9,20 @@ import (
 	"strings"
 )
 
+// NormalizeStoragePathNames returns the cleaned absolute path without
+// resolving symlinks or mount-point redirections.
+func NormalizeStoragePathNames(path string) (string, error) {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return "", fmt.Errorf("storage path is required")
+	}
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return "", fmt.Errorf("resolve storage path names: %w", err)
+	}
+	return filepath.Clean(absolute), nil
+}
+
 func canonicalLocalStoragePath(path string) (string, error) {
 	if !filepath.IsAbs(path) {
 		return "", fmt.Errorf("storage path %q is not absolute", path)

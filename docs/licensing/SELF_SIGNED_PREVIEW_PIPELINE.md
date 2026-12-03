@@ -21,9 +21,9 @@ The script:
 2. Stages the executable, SMB helper and license notices.
 3. Creates a temporary RSA-3072 Code Signing certificate in CurrentUser\\My.
 4. Exports only the public .cer file; never exports a PFX/private key.
-5. Temporarily adds the certificate to CurrentUser\\Root and CurrentUser\\TrustedPublisher for local signature verification.
+5. Does not modify Windows trust stores; the self-signed chain remains untrusted by design.
 6. Signs \`PhotoBooth.exe\` and \`manage-smb-remote-admin.ps1\` with Authenticode SHA-256.
-7. Verifies both signatures and the signer thumbprint.
+7. Verifies both Authenticode signatures, accepts only `Valid` or the exact untrusted-root `UnknownError`, and checks the signer thumbprint. Tampered content must report `HashMismatch`.
 8. Writes build metadata, per-file SHA-256 sums and ZIP checksum.
 9. Removes the certificate from CurrentUser stores and deletes staging files in \`finally\`.
 
@@ -61,9 +61,11 @@ Verify the ZIP checksum against the adjacent .sha256. Before trusting the public
 
 ## Validation record
 
-Local smoke on ShinPc (2026-12-02):
+Local smoke on ShinPc (2026-12-03):
 - Self-signed preview script with \`-SkipBuild -TimestampServer ''\`: PASS.
-- Authenticode for PhotoBooth.exe and SMB helper: PASS after temporary current-user trust.
+- Authenticode for PhotoBooth.exe and SMB helper: PASS with trust-store installation skipped; status `UnknownError` was limited to the untrusted-root message and signer thumbprints matched.
+- Tamper regression: PASS; modifying signed helper content produced `HashMismatch`.
+- Workflow artifact-verification PowerShell block: PASS locally, including certificate thumbprint, both signatures, SHA-256 sums and tamper test.
 - Internal SHA256SUMS and ZIP sidecar: PASS.
-- Temporary verification directory and CurrentUser certificate-store cleanup: checked.
-- GitHub Actions itself has not run; first CI execution is pending push.
+- Temporary verification directory and CurrentUser\\My certificate cleanup: checked; Root/TrustedPublisher were not modified.
+- GitHub Actions hosted runner execution is still pending push; local Windows validation does not replace hosted CI.

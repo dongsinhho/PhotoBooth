@@ -59,15 +59,20 @@ jobs:
         shell: pwsh
         run: go test -count=1 ./...
 
-      - name: Run Wails module tests
-        shell: pwsh
-        working-directory: tools/ui-spike/wails-v2
-        run: go test -count=1 ./...
-
       - name: Install frontend dependencies
         shell: pwsh
         working-directory: tools/ui-spike/wails-v2/frontend
         run: npm ci
+
+      - name: Build frontend assets for Go embed
+        shell: pwsh
+        working-directory: tools/ui-spike/wails-v2/frontend
+        run: npm run build
+
+      - name: Run Wails module tests
+        shell: pwsh
+        working-directory: tools/ui-spike/wails-v2
+        run: go test -count=1 ./...
 
       - name: Build PhotoBooth Windows executable
         shell: pwsh
@@ -78,8 +83,9 @@ jobs:
         run: .\tools\release\windows\release-third-party-notices-smoke.ps1
 
       - name: Create self-signed preview ZIP and checksum
+        timeout-minutes: 10
         shell: pwsh
-        run: .\tools\release\windows\New-PhotoBoothSelfSignedPreview.ps1 -Version "$env:PREVIEW_VERSION" -OutputDirectory "$env:RUNNER_TEMP\PhotoBooth-selfsigned" -TimestampServer ''
+        run: .\tools\release\windows\New-PhotoBoothSelfSignedPreview.ps1 -Version "$env:PREVIEW_VERSION" -OutputDirectory "$env:RUNNER_TEMP\PhotoBooth-selfsigned" -TimestampServer '' -SkipBuild
 
       - name: Verify artifact signature, certificate, and checksums
         shell: pwsh
@@ -101,17 +107,30 @@ jobs:
           $cert = [Security.Cryptography.X509Certificates.X509Certificate2]::new($certPath)
           if ($cert.Thumbprint.ToUpperInvariant() -ne $info.signer_thumbprint.ToUpperInvariant()) { throw 'Certificate thumbprint mismatch.' }
           $thumb = $cert.Thumbprint.ToUpperInvariant()
-          $rootAdded = $false
-          $publisherAdded = $false
           try {
-            Import-Certificate -FilePath $certPath -CertStoreLocation 'Cert:\CurrentUser\Root' | Out-Null
-            $rootAdded = $true
-            Import-Certificate -FilePath $certPath -CertStoreLocation 'Cert:\CurrentUser\TrustedPublisher' | Out-Null
-            $publisherAdded = $true
+            $untrustedRootMessage = 'A certificate chain processed, but terminated in a root certificate which is not trusted by the trust provider'
             foreach ($name in @('PhotoBooth.exe','manage-smb-remote-admin.ps1')) {
               $sig = Get-AuthenticodeSignature -FilePath (Join-Path $verifyRoot $name)
-              if ($sig.Status -ne [Management.Automation.SignatureStatus]::Valid -or !$sig.SignerCertificate -or $sig.SignerCertificate.Thumbprint.ToUpperInvariant() -ne $thumb) { throw "Authenticode verification failed for $name : $($sig.Status)" }
+              $statusIsAcceptable = $sig.Status -eq [Management.Automation.SignatureStatus]::Valid -or ($sig.Status -eq [Management.Automation.SignatureStatus]::UnknownError -and $sig.StatusMessage -like "*$untrustedRootMessage*")
+              if (!$statusIsAcceptable -or !$sig.SignerCertificate -or $sig.SignerCertificate.Thumbprint.ToUpperInvariant() -ne $thumb) { throw "Authenticode verification failed for $name : $($sig.Status) $($sig.StatusMessage)" }
             }
+            # Prove that the platform rejects a modified signed file even when
+            # the signer certificate is intentionally untrusted on this runner.
+            $tamperPath = Join-Path $env:RUNNER_TEMP 'PhotoBooth-selfsigned-tamper-test.ps1'
+            try {
+              Copy-Item (Join-Path $verifyRoot 'manage-smb-remote-admin.ps1') $tamperPath -Force
+              $signedText = [IO.File]::ReadAllText($tamperPath)
+              $signatureBlockIndex = $signedText.IndexOf('# SIG # Begin signature block', [StringComparison]::Ordinal)
+              if ($signatureBlockIndex -lt 0) { throw 'Signed PowerShell helper has no Authenticode signature block.' }
+              $tamperedText = $signedText.Substring(0, $signatureBlockIndex) + "# tamper-detection-probe`r`n" + $signedText.Substring($signatureBlockIndex)
+              [IO.File]::WriteAllText($tamperPath, $tamperedText, [Text.UTF8Encoding]::new($false))
+              $tamperedSignature = Get-AuthenticodeSignature -FilePath $tamperPath
+              if ($tamperedSignature.Status -ne [Management.Automation.SignatureStatus]::HashMismatch) { throw "Tamper detection failed: expected HashMismatch, got $($tamperedSignature.Status)." }
+            }
+            finally {
+              Remove-Item $tamperPath -Force -ErrorAction SilentlyContinue
+            }
+
             Get-Content (Join-Path $verifyRoot 'SHA256SUMS.txt') | ForEach-Object {
               $parts = $_ -split '\s{2,}', 2
               if ($parts.Count -ne 2) { throw 'Malformed SHA256SUMS entry.' }
@@ -121,11 +140,9 @@ jobs:
             }
           }
           finally {
-            if ($publisherAdded) { Remove-Item "Cert:\CurrentUser\TrustedPublisher\$thumb" -Force -ErrorAction SilentlyContinue }
-            if ($rootAdded) { Remove-Item "Cert:\CurrentUser\Root\$thumb" -Force -ErrorAction SilentlyContinue }
             $cert.Dispose()
+            Remove-Item $verifyRoot -Recurse -Force -ErrorAction SilentlyContinue
           }
-          Remove-Item $verifyRoot -Recurse -Force
           Write-Output "SELF_SIGNED_ARTIFACT_VERIFICATION=PASS"
           Write-Output "SELF_SIGNED_CERT_THUMBPRINT=$thumb"
 

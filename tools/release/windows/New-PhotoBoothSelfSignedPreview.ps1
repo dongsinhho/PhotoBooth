@@ -29,23 +29,27 @@ $helperSource = Join-Path $repoRoot 'tools\self-service\manage-smb-remote-admin.
 $licenseCollector = Join-Path $PSScriptRoot 'Collect-PhotoBoothThirdPartyNotices.ps1'
 $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ('photobooth-selfsigned-' + [guid]::NewGuid().ToString('N'))
 $certificate = $null
-$rootAdded = $false
-$publisherAdded = $false
 
 try {
+    $scriptTimer = [Diagnostics.Stopwatch]::StartNew()
+    Write-Output "SELF_SIGN_PHASE=START UTC=$([DateTime]::UtcNow.ToString('o'))"
     if (!$SkipBuild) {
+        Write-Output 'SELF_SIGN_PHASE=BUILD_BEGIN'
         Write-Host 'Building the Windows Wails application from source...'
         & (Join-Path $repoRoot 'run-photobooth.ps1') -NoLaunch
         if ($LASTEXITCODE -ne 0) {
             throw "PhotoBooth build failed with exit code $LASTEXITCODE."
         }
+        Write-Output "SELF_SIGN_PHASE=BUILD_END ELAPSED=$($scriptTimer.Elapsed)"
     }
+    Write-Output 'SELF_SIGN_PHASE=VALIDATE_INPUTS'
     foreach ($source in @($exeSource, $helperSource, $licenseCollector)) {
         if (!(Test-Path -LiteralPath $source -PathType Leaf)) {
             throw "Required self-sign preview input is missing: $source"
         }
     }
 
+    Write-Output 'SELF_SIGN_PHASE=STAGE_BEGIN'
     New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
     $stage = Join-Path $tempRoot 'payload'
     New-Item -ItemType Directory -Path $stage -Force | Out-Null
@@ -53,27 +57,33 @@ try {
     Copy-Item -LiteralPath $helperSource -Destination (Join-Path $stage 'manage-smb-remote-admin.ps1')
     Copy-Item -LiteralPath (Join-Path $repoRoot 'LICENSE') -Destination (Join-Path $stage 'LICENSE.txt')
     Copy-Item -LiteralPath (Join-Path $repoRoot 'THIRD_PARTY_NOTICES.md') -Destination (Join-Path $stage 'THIRD_PARTY_NOTICES.md')
+    Write-Host 'SELF_SIGNED_STAGE=collect-third-party-notices:start'
+    Write-Output 'SELF_SIGN_PHASE=LICENSE_COLLECTION_BEGIN'
     & $licenseCollector -OutputPath (Join-Path $stage 'THIRD_PARTY_LICENSES.txt')
     if ($LASTEXITCODE -ne 0) {
         throw 'Third-party license collection failed; refusing to sign/package an incomplete notice bundle.'
     }
+    Write-Host 'SELF_SIGNED_STAGE=collect-third-party-notices:complete'
+    Write-Output "SELF_SIGN_PHASE=LICENSE_COLLECTION_END ELAPSED=$($scriptTimer.Elapsed)"
 
     $subject = 'CN=PhotoBooth Self-Signed Preview, O=PhotoBooth Project'
+    Write-Host 'SELF_SIGNED_STAGE=create-certificate:start'
+    Write-Output "SELF_SIGN_PHASE=CERTIFICATE_CREATE_BEGIN ELAPSED=$($scriptTimer.Elapsed)"
     $certificate = New-SelfSignedCertificate -Subject $subject -CertStoreLocation 'Cert:\CurrentUser\My' -Type CodeSigningCert -KeyAlgorithm RSA -KeyLength 3072 -HashAlgorithm SHA256 -NotAfter (Get-Date).AddYears(2)
+    Write-Host 'SELF_SIGNED_STAGE=create-certificate:complete'
     if (!$certificate -or !$certificate.HasPrivateKey) {
         throw 'Failed to create an ephemeral self-signed Code Signing certificate.'
     }
     $thumbprint = $certificate.Thumbprint.ToUpperInvariant()
     $publicCertificatePath = Join-Path $stage 'PhotoBooth-self-signed-preview.cer'
+    Write-Host 'SELF_SIGNED_STAGE=export-certificate:start'
     Export-Certificate -Cert $certificate -FilePath $publicCertificatePath -Type CERT | Out-Null
+    Write-Host 'SELF_SIGNED_STAGE=export-certificate:complete'
 
-    # Trust is added only to this temporary build/test environment so Windows
-    # can validate the signature mechanics. The public certificate is included
-    # in the artifact; no private key/PFX is exported.
-    Import-Certificate -FilePath $publicCertificatePath -CertStoreLocation 'Cert:\CurrentUser\Root' | Out-Null
-    $rootAdded = $true
-    Import-Certificate -FilePath $publicCertificatePath -CertStoreLocation 'Cert:\CurrentUser\TrustedPublisher' | Out-Null
-    $publisherAdded = $true
+    # Do not modify Windows trust stores in CI. The self-signed certificate
+    # remains untrusted by design; Authenticode hash and signer checks below
+    # validate integrity without treating this preview as a trusted publisher.
+    Write-Host 'SELF_SIGNED_STAGE=trust-store-installation:skipped'
 
     foreach ($fileName in @('PhotoBooth.exe', 'manage-smb-remote-admin.ps1')) {
         $filePath = Join-Path $stage $fileName
@@ -86,16 +96,25 @@ try {
         if (![string]::IsNullOrWhiteSpace($TimestampServer)) {
             $signParams.TimestampServer = $TimestampServer
         }
+        Write-Host "SELF_SIGNED_STAGE=sign-${fileName}:start"
         $signResult = Set-AuthenticodeSignature @signParams
-        if ($signResult.Status -ne [Management.Automation.SignatureStatus]::Valid) {
+        $untrustedRootMessage = 'A certificate chain processed, but terminated in a root certificate which is not trusted by the trust provider'
+        $signStatusIsAcceptable = $signResult.Status -eq [Management.Automation.SignatureStatus]::Valid -or
+            ($signResult.Status -eq [Management.Automation.SignatureStatus]::UnknownError -and
+             $signResult.StatusMessage -like "*$untrustedRootMessage*")
+        if (!$signStatusIsAcceptable) {
             throw "Authenticode signing failed for $fileName : $($signResult.Status) $($signResult.StatusMessage)"
         }
         $verified = Get-AuthenticodeSignature -FilePath $filePath -ErrorAction Stop
-        if ($verified.Status -ne [Management.Automation.SignatureStatus]::Valid -or
+        $verificationStatusIsAcceptable = $verified.Status -eq [Management.Automation.SignatureStatus]::Valid -or
+            ($verified.Status -eq [Management.Automation.SignatureStatus]::UnknownError -and
+             $verified.StatusMessage -like "*$untrustedRootMessage*")
+        if (!$verificationStatusIsAcceptable -or
             !$verified.SignerCertificate -or
             $verified.SignerCertificate.Thumbprint.ToUpperInvariant() -ne $thumbprint) {
-            throw "Authenticode verification failed or signer thumbprint mismatched for $fileName."
+            throw "Authenticode verification failed or signer thumbprint mismatched for $fileName : $($verified.Status) $($verified.StatusMessage)"
         }
+        Write-Host "SELF_SIGNED_STAGE=sign-${fileName}:complete status=$($verified.Status)"
     }
 
     $revision = 'unknown'
@@ -143,6 +162,7 @@ No private key or PFX is included.
 "@
     [IO.File]::WriteAllText((Join-Path $stage 'README-self-signed.txt'), $readme, [Text.UTF8Encoding]::new($false))
 
+    Write-Host 'SELF_SIGNED_STAGE=calculate-payload-checksums:start'
     $checksums = [System.Collections.Generic.List[string]]::new()
     foreach ($fileName in @('PhotoBooth.exe','manage-smb-remote-admin.ps1','PhotoBooth-self-signed-preview.cer','self-sign-build-info.json','LICENSE.txt','THIRD_PARTY_NOTICES.md','THIRD_PARTY_LICENSES.txt','README-self-signed.txt')) {
         $filePath = Join-Path $stage $fileName
@@ -150,10 +170,15 @@ No private key or PFX is included.
         $checksums.Add("$hash  $fileName") | Out-Null
     }
     [IO.File]::WriteAllText((Join-Path $stage 'SHA256SUMS.txt'), (($checksums -join [Environment]::NewLine) + [Environment]::NewLine), [Text.UTF8Encoding]::new($false))
+    Write-Host 'SELF_SIGNED_STAGE=calculate-payload-checksums:complete'
 
+    Write-Host 'SELF_SIGNED_STAGE=compress-archive:start'
     Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zipPath -CompressionLevel Optimal
+    Write-Host "SELF_SIGNED_STAGE=compress-archive:complete size=$((Get-Item -LiteralPath $zipPath).Length)"
+    Write-Host 'SELF_SIGNED_STAGE=archive-checksum:start'
     $zipHash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
     [IO.File]::WriteAllText($checksumPath, "$zipHash  $([IO.Path]::GetFileName($zipPath))" + [Environment]::NewLine, [Text.UTF8Encoding]::new($false))
+    Write-Host 'SELF_SIGNED_STAGE=archive-checksum:complete'
 
     Write-Output 'PHOTOBOOTH_SELF_SIGNED_PREVIEW=PASS'
     Write-Output "SELF_SIGNED_CERT_THUMBPRINT=$thumbprint"
@@ -168,12 +193,6 @@ catch {
 }
 finally {
     if ($certificate) {
-        if ($publisherAdded) {
-            Remove-Item -LiteralPath ('Cert:\CurrentUser\TrustedPublisher\' + $certificate.Thumbprint) -Force -ErrorAction SilentlyContinue
-        }
-        if ($rootAdded) {
-            Remove-Item -LiteralPath ('Cert:\CurrentUser\Root\' + $certificate.Thumbprint) -Force -ErrorAction SilentlyContinue
-        }
         Remove-Item -LiteralPath ('Cert:\CurrentUser\My\' + $certificate.Thumbprint) -Force -ErrorAction SilentlyContinue
         $certificate.Dispose()
     }
