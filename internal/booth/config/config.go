@@ -329,9 +329,9 @@ func (cfg StoreConfig) Validate() error {
 		return fmt.Errorf("unsupported store config schema_version %d (supported: %d)", cfg.SchemaVersion, CurrentSchemaVersion)
 	}
 	switch strings.ToLower(strings.TrimSpace(cfg.Camera.Provider)) {
-	case "fake", "windowsmf":
+	case "fake", "windowsmf", "v4l2":
 	default:
-		return fmt.Errorf("unsupported camera.provider %q (choose fake or windowsmf)", cfg.Camera.Provider)
+		return fmt.Errorf("unsupported camera.provider %q (choose fake, windowsmf or v4l2)", cfg.Camera.Provider)
 	}
 	if cfg.Camera.Width < 1 || cfg.Camera.Width > maxDimension {
 		return fmt.Errorf("camera.width must be between 1 and %d", maxDimension)
