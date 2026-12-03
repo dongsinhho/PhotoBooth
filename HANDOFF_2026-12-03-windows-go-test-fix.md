@@ -49,3 +49,12 @@ GitHub Actions run 46932266736 failed at the root Go test step on Windows 2022. 
 - Frontend `npm ci` and `npm run build`: PASS on ShinPc.
 - Wails module `go test -count=1 ./...`: PASS on ShinPc.
 - Next: commit and push this test-only synchronization fix to the existing PR branch; inspect the next GitHub Actions run through the build/sign/verify/upload stages.
+
+
+## GitHub Actions run 47029834579 - self-signed packaging timeout
+
+- Run #4 on PR #1 passed root Go tests, frontend dependency install/build, Wails module tests, Windows executable build, and third-party notices package smoke on the hosted Windows 2022 runner.
+- Step 12 (`Create self-signed preview ZIP and checksum`) ran from 03:46:03 UTC until cancellation at 04:43:47 UTC; the job completed at 04:43:50 UTC with the configured `timeout-minutes: 60`.
+- The last logged output came from third-party license collection. The script did not emit stage-level logs after that point, so the precise blocking operation was not yet identifiable; certificate creation, Authenticode signing/verification, payload hashing, or ZIP compression remained possible.
+- Diagnostic follow-up: add stage markers around each certificate/signing/checksum/archive operation; cap this packaging step at 10 minutes; pass `-SkipBuild` because the workflow already built the executable in the preceding step.
+- The cancellation is consistent with the job-level 60-minute timeout. Do not call packaging/signing successful until a later hosted run reaches signature verification and artifact upload.
