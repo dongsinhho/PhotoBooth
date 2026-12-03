@@ -83,8 +83,9 @@ jobs:
         run: .\tools\release\windows\release-third-party-notices-smoke.ps1
 
       - name: Create self-signed preview ZIP and checksum
+        timeout-minutes: 10
         shell: pwsh
-        run: .\tools\release\windows\New-PhotoBoothSelfSignedPreview.ps1 -Version "$env:PREVIEW_VERSION" -OutputDirectory "$env:RUNNER_TEMP\PhotoBooth-selfsigned" -TimestampServer ''
+        run: .\tools\release\windows\New-PhotoBoothSelfSignedPreview.ps1 -Version "$env:PREVIEW_VERSION" -OutputDirectory "$env:RUNNER_TEMP\PhotoBooth-selfsigned" -TimestampServer '' -SkipBuild
 
       - name: Verify artifact signature, certificate, and checksums
         shell: pwsh
