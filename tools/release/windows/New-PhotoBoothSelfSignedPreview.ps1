@@ -53,27 +53,35 @@ try {
     Copy-Item -LiteralPath $helperSource -Destination (Join-Path $stage 'manage-smb-remote-admin.ps1')
     Copy-Item -LiteralPath (Join-Path $repoRoot 'LICENSE') -Destination (Join-Path $stage 'LICENSE.txt')
     Copy-Item -LiteralPath (Join-Path $repoRoot 'THIRD_PARTY_NOTICES.md') -Destination (Join-Path $stage 'THIRD_PARTY_NOTICES.md')
+    Write-Host 'SELF_SIGNED_STAGE=collect-third-party-notices:start'
     & $licenseCollector -OutputPath (Join-Path $stage 'THIRD_PARTY_LICENSES.txt')
     if ($LASTEXITCODE -ne 0) {
         throw 'Third-party license collection failed; refusing to sign/package an incomplete notice bundle.'
     }
+    Write-Host 'SELF_SIGNED_STAGE=collect-third-party-notices:complete'
 
     $subject = 'CN=PhotoBooth Self-Signed Preview, O=PhotoBooth Project'
+    Write-Host 'SELF_SIGNED_STAGE=create-certificate:start'
     $certificate = New-SelfSignedCertificate -Subject $subject -CertStoreLocation 'Cert:\CurrentUser\My' -Type CodeSigningCert -KeyAlgorithm RSA -KeyLength 3072 -HashAlgorithm SHA256 -NotAfter (Get-Date).AddYears(2)
+    Write-Host 'SELF_SIGNED_STAGE=create-certificate:complete'
     if (!$certificate -or !$certificate.HasPrivateKey) {
         throw 'Failed to create an ephemeral self-signed Code Signing certificate.'
     }
     $thumbprint = $certificate.Thumbprint.ToUpperInvariant()
     $publicCertificatePath = Join-Path $stage 'PhotoBooth-self-signed-preview.cer'
+    Write-Host 'SELF_SIGNED_STAGE=export-certificate:start'
     Export-Certificate -Cert $certificate -FilePath $publicCertificatePath -Type CERT | Out-Null
+    Write-Host 'SELF_SIGNED_STAGE=export-certificate:complete'
 
     # Trust is added only to this temporary build/test environment so Windows
     # can validate the signature mechanics. The public certificate is included
     # in the artifact; no private key/PFX is exported.
+    Write-Host 'SELF_SIGNED_STAGE=trust-certificate:start'
     Import-Certificate -FilePath $publicCertificatePath -CertStoreLocation 'Cert:\CurrentUser\Root' | Out-Null
     $rootAdded = $true
     Import-Certificate -FilePath $publicCertificatePath -CertStoreLocation 'Cert:\CurrentUser\TrustedPublisher' | Out-Null
     $publisherAdded = $true
+    Write-Host 'SELF_SIGNED_STAGE=trust-certificate:complete'
 
     foreach ($fileName in @('PhotoBooth.exe', 'manage-smb-remote-admin.ps1')) {
         $filePath = Join-Path $stage $fileName
@@ -86,6 +94,7 @@ try {
         if (![string]::IsNullOrWhiteSpace($TimestampServer)) {
             $signParams.TimestampServer = $TimestampServer
         }
+        Write-Host "SELF_SIGNED_STAGE=sign-$fileName:start"
         $signResult = Set-AuthenticodeSignature @signParams
         if ($signResult.Status -ne [Management.Automation.SignatureStatus]::Valid) {
             throw "Authenticode signing failed for $fileName : $($signResult.Status) $($signResult.StatusMessage)"
@@ -96,6 +105,7 @@ try {
             $verified.SignerCertificate.Thumbprint.ToUpperInvariant() -ne $thumbprint) {
             throw "Authenticode verification failed or signer thumbprint mismatched for $fileName."
         }
+        Write-Host "SELF_SIGNED_STAGE=sign-$fileName:complete status=$($verified.Status)"
     }
 
     $revision = 'unknown'
@@ -143,6 +153,7 @@ No private key or PFX is included.
 "@
     [IO.File]::WriteAllText((Join-Path $stage 'README-self-signed.txt'), $readme, [Text.UTF8Encoding]::new($false))
 
+    Write-Host 'SELF_SIGNED_STAGE=calculate-payload-checksums:start'
     $checksums = [System.Collections.Generic.List[string]]::new()
     foreach ($fileName in @('PhotoBooth.exe','manage-smb-remote-admin.ps1','PhotoBooth-self-signed-preview.cer','self-sign-build-info.json','LICENSE.txt','THIRD_PARTY_NOTICES.md','THIRD_PARTY_LICENSES.txt','README-self-signed.txt')) {
         $filePath = Join-Path $stage $fileName
@@ -150,10 +161,15 @@ No private key or PFX is included.
         $checksums.Add("$hash  $fileName") | Out-Null
     }
     [IO.File]::WriteAllText((Join-Path $stage 'SHA256SUMS.txt'), (($checksums -join [Environment]::NewLine) + [Environment]::NewLine), [Text.UTF8Encoding]::new($false))
+    Write-Host 'SELF_SIGNED_STAGE=calculate-payload-checksums:complete'
 
+    Write-Host 'SELF_SIGNED_STAGE=compress-archive:start'
     Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zipPath -CompressionLevel Optimal
+    Write-Host "SELF_SIGNED_STAGE=compress-archive:complete size=$((Get-Item -LiteralPath $zipPath).Length)"
+    Write-Host 'SELF_SIGNED_STAGE=archive-checksum:start'
     $zipHash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
     [IO.File]::WriteAllText($checksumPath, "$zipHash  $([IO.Path]::GetFileName($zipPath))" + [Environment]::NewLine, [Text.UTF8Encoding]::new($false))
+    Write-Host 'SELF_SIGNED_STAGE=archive-checksum:complete'
 
     Write-Output 'PHOTOBOOTH_SELF_SIGNED_PREVIEW=PASS'
     Write-Output "SELF_SIGNED_CERT_THUMBPRINT=$thumbprint"
