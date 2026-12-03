@@ -59,15 +59,20 @@ jobs:
         shell: pwsh
         run: go test -count=1 ./...
 
-      - name: Run Wails module tests
-        shell: pwsh
-        working-directory: tools/ui-spike/wails-v2
-        run: go test -count=1 ./...
-
       - name: Install frontend dependencies
         shell: pwsh
         working-directory: tools/ui-spike/wails-v2/frontend
         run: npm ci
+
+      - name: Build frontend assets for Go embed
+        shell: pwsh
+        working-directory: tools/ui-spike/wails-v2/frontend
+        run: npm run build
+
+      - name: Run Wails module tests
+        shell: pwsh
+        working-directory: tools/ui-spike/wails-v2
+        run: go test -count=1 ./...
 
       - name: Build PhotoBooth Windows executable
         shell: pwsh
