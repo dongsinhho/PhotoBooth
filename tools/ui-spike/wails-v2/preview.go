@@ -8,11 +8,13 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/dongsinhho/PhotoBooth/internal/booth/camera"
 	"github.com/dongsinhho/PhotoBooth/internal/booth/camera/recovery"
+	"github.com/dongsinhho/PhotoBooth/internal/booth/camera/v4l2"
 	"github.com/dongsinhho/PhotoBooth/internal/booth/camera/windowsmf"
 	stationconfig "github.com/dongsinhho/PhotoBooth/internal/booth/config"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -547,18 +549,24 @@ func (a *App) shutdown(context.Context) {
 	}
 }
 
-func newConfiguredCameraProvider(config stationconfig.StoreConfig, onEvent func(recovery.Event)) *recovery.Provider {
-	options := windowsmf.Options{
-		DeviceID: config.Camera.Device,
-		Width:    config.Camera.Width,
-		Height:   config.Camera.Height,
-		FPS:      config.Camera.FPS,
+func newCameraProviderForConfig(config stationconfig.StoreConfig) camera.Provider {
+	switch strings.ToLower(strings.TrimSpace(config.Camera.Provider)) {
+	case "windowsmf":
+		options := windowsmf.Options{DeviceID: config.Camera.Device, Width: config.Camera.Width, Height: config.Camera.Height, FPS: config.Camera.FPS}
+		return windowsmf.New(options)
+	case "v4l2":
+		options := v4l2.Options{DevicePath: config.Camera.Device, Width: config.Camera.Width, Height: config.Camera.Height, FPS: config.Camera.FPS, WarmupDuration: time.Second}
+		return v4l2.New(options)
+	default:
+		options := windowsmf.Options{DeviceID: config.Camera.Device, Width: config.Camera.Width, Height: config.Camera.Height, FPS: config.Camera.FPS}
+		return windowsmf.New(options)
 	}
-	return recovery.New(func() camera.Provider { return windowsmf.New(options) }, recovery.Options{
-		OpenAttempts:     3,
-		RecoveryAttempts: cameraPreviewRecoveryAttempts,
-		RetryDelay:       cameraPreviewRecoveryRetryDelay,
-		OnEvent:          onEvent,
+}
+
+func newConfiguredCameraProvider(config stationconfig.StoreConfig, onEvent func(recovery.Event)) *recovery.Provider {
+	return recovery.New(func() camera.Provider { return newCameraProviderForConfig(config) }, recovery.Options{
+		OpenAttempts: 3, RecoveryAttempts: cameraPreviewRecoveryAttempts,
+		RetryDelay: cameraPreviewRecoveryRetryDelay, OnEvent: onEvent,
 	})
 }
 
