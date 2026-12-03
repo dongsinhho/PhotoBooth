@@ -626,9 +626,11 @@ func TestRepeatedSessionsCloseCameraAndKeepOutputsIsolated(t *testing.T) {
 }
 
 type blockingCamera struct {
-	mu     sync.Mutex
-	opened bool
-	closed bool
+	mu             sync.Mutex
+	opened         bool
+	closed         bool
+	captureStarted chan struct{}
+	captureOnce    sync.Once
 }
 
 func (c *blockingCamera) Info() camera.Info {
@@ -657,6 +659,11 @@ func (c *blockingCamera) Capture(ctx context.Context, _ camera.CaptureRequest) (
 	if !opened {
 		return camera.CaptureResult{}, errors.New("blocking camera is not open")
 	}
+	c.captureOnce.Do(func() {
+		if c.captureStarted != nil {
+			close(c.captureStarted)
+		}
+	})
 	<-ctx.Done()
 	return camera.CaptureResult{}, ctx.Err()
 }
@@ -666,8 +673,19 @@ func (c *blockingCamera) isClosed() bool {
 	return c.closed && !c.opened
 }
 
+type deadlineErrorContext struct {
+	context.Context
+}
+
+func (c deadlineErrorContext) Err() error {
+	if c.Context.Err() != nil {
+		return context.DeadlineExceeded
+	}
+	return nil
+}
+
 func TestDeadlineDuringCaptureClosesCameraAndTimesOutSession(t *testing.T) {
-	cam := &blockingCamera{}
+	cam := &blockingCamera{captureStarted: make(chan struct{})}
 	root := t.TempDir()
 	outputDir := filepath.Join(root, "output")
 	runner := &Runner{
@@ -683,20 +701,48 @@ func TestDeadlineDuringCaptureClosesCameraAndTimesOutSession(t *testing.T) {
 		CaptureHeight:   480,
 		SessionID:       "abcdef0123456789abcdef0123456789",
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Millisecond)
+
+	// Trigger cancellation only after Capture has definitely started. The
+	// wrapper reports DeadlineExceeded for a cancelled parent context so this
+	// test covers timeout classification without depending on filesystem speed
+	// or a very short wall-clock deadline during preflight.
+	parent, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	result, err := runner.Run(ctx, cfg)
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("Run err=%v, want context deadline exceeded", err)
+	ctx := deadlineErrorContext{Context: parent}
+	type runOutcome struct {
+		result Result
+		err    error
 	}
-	if result.State != session.TimedOut {
-		t.Fatalf("state=%s, want timed_out", result.State)
+	done := make(chan runOutcome, 1)
+	go func() {
+		result, err := runner.Run(ctx, cfg)
+		done <- runOutcome{result: result, err: err}
+	}()
+
+	select {
+	case <-cam.captureStarted:
+		cancel()
+	case <-time.After(5 * time.Second):
+		t.Fatal("camera capture did not start before the test deadline")
+	}
+
+	var outcome runOutcome
+	select {
+	case outcome = <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("workflow did not return after capture context expired")
+	}
+	if !errors.Is(outcome.err, context.DeadlineExceeded) {
+		t.Fatalf("Run err=%v, want context deadline exceeded", outcome.err)
+	}
+	if outcome.result.State != session.TimedOut {
+		t.Fatalf("state=%s, want timed_out", outcome.result.State)
 	}
 	if !cam.isClosed() {
 		t.Fatal("camera must be closed when cancellation interrupts capture")
 	}
-	if len(result.CapturePaths) != 0 {
-		t.Fatalf("captured %d frames even though capture was cancelled", len(result.CapturePaths))
+	if len(outcome.result.CapturePaths) != 0 {
+		t.Fatalf("captured %d frames even though capture was cancelled", len(outcome.result.CapturePaths))
 	}
 }
 

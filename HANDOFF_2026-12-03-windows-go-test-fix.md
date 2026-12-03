@@ -37,3 +37,15 @@ GitHub Actions run 46932266736 failed at the root Go test step on Windows 2022. 
 - Fix commit 2 must be pushed to the same branch and its new pull_request run monitored.
 - Keep PR open until GitHub Actions passes all steps, including package notices smoke, self-sign package, Authenticode verification and artifact upload.
 - Do not describe CI as fully fixed until the new hosted run is green.
+
+## Fix commit 3 - Deterministic camera-capture deadline regression
+
+- GitHub Actions run 47023600292 confirmed the previous two fixes: root Go tests passed; the Wails module then failed because the workflow did not generate `frontend/dist` before Go embed.
+- After fixing the frontend embed order, the next run exposed a flaky `TestDeadlineDuringCaptureClosesCameraAndTimesOutSession`: its 25 ms deadline started before preflight, so a slower hosted runner could expire it before the camera opened. The assertion then incorrectly required a camera close even though capture had never started.
+- Production runner already registers deferred camera cleanup immediately after successful Open; do not weaken that production behavior.
+- Updated the test camera to signal when Capture is entered, then cancel the test context only after that signal. A small test-only context wrapper maps this controlled cancellation to `context.DeadlineExceeded`, preserving the timeout-state assertion while avoiding a wall-clock race.
+- Targeted regression run with `-count=100`: PASS on ShinPc.
+- Full root `go test -count=1 ./...`: PASS on ShinPc.
+- Frontend `npm ci` and `npm run build`: PASS on ShinPc.
+- Wails module `go test -count=1 ./...`: PASS on ShinPc.
+- Next: commit and push this test-only synchronization fix to the existing PR branch; inspect the next GitHub Actions run through the build/sign/verify/upload stages.
