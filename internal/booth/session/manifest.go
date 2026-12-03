@@ -596,7 +596,20 @@ func InspectRecoveryRoot(sessionsRoot string) (RecoveryScan, error) {
 	if err != nil {
 		return scan, fmt.Errorf("resolve canonical sessions root: %w", err)
 	}
-	if !sameRecoveryPath(absoluteRoot, canonicalRoot) {
+	// Normalize DOS 8.3 aliases on both sides before comparing names. Windows
+	// may return a short user-profile path from os.TempDir while
+	// GetFinalPathNameByHandleW returns the corresponding long path. Name
+	// normalization does not follow junctions, so a real redirection still
+	// produces different paths and remains rejected.
+	normalizedAbsoluteRoot, err := stationconfig.NormalizeStoragePathNames(absoluteRoot)
+	if err != nil {
+		return scan, fmt.Errorf("normalize sessions root names: %w", err)
+	}
+	normalizedCanonicalRoot, err := stationconfig.NormalizeStoragePathNames(canonicalRoot)
+	if err != nil {
+		return scan, fmt.Errorf("normalize canonical sessions root names: %w", err)
+	}
+	if !sameRecoveryPath(normalizedAbsoluteRoot, normalizedCanonicalRoot) {
 		return scan, errors.New("sessions root resolves through a symlink or junction; recovery discovery is disabled")
 	}
 	if err := stationconfig.ValidateLocalStoragePath(sessionsRoot); err != nil {

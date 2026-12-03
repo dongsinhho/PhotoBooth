@@ -37,14 +37,25 @@ func ValidateDistinctStorageRoots(sessionsDir, outputDir string) error {
 	if err != nil {
 		return fmt.Errorf("resolve output root: %w", err)
 	}
-	normalize := func(path string) string {
+	normalize := func(path string) (string, error) {
+		path, err := NormalizeStoragePathNames(path)
+		if err != nil {
+			return "", err
+		}
 		path = filepath.Clean(path)
 		if runtime.GOOS == "windows" {
 			path = strings.ToLower(path)
 		}
-		return path
+		return path, nil
 	}
-	sessions, output = normalize(sessions), normalize(output)
+	sessions, err = normalize(sessions)
+	if err != nil {
+		return fmt.Errorf("normalize sessions root: %w", err)
+	}
+	output, err = normalize(output)
+	if err != nil {
+		return fmt.Errorf("normalize output root: %w", err)
+	}
 	if storagePathContains(sessions, output) || storagePathContains(output, sessions) {
 		return fmt.Errorf("storage.sessions_dir and storage.output_dir must be separate, non-overlapping roots (resolved sessions=%q, output=%q)", sessions, output)
 	}
