@@ -103,6 +103,12 @@ wails dev
 
 Use **Try without a webcam** first. It exercises the same workflow with synthetic images. **Start with webcam** opens the physical Windows camera. The result screen shows the saved strip; the current prototype shows the latest captured still during capture, not a continuous live preview.
 
+### First-time Operator Mode setup
+
+Every application start opens Customer Mode. To configure the station PIN, tap the PB brand mark in the top-left corner five times within 2.5 seconds. On a station without a PIN, the Operator screen asks you to create an 8-digit PIN and enter it again to confirm. After the PIN is saved, PhotoBooth opens Operator Settings immediately. On later visits, the same gesture asks for the existing PIN instead.
+
+The PIN is station-local and stored as an Argon2id verifier; it is never saved in plaintext. Keep the PIN private. Operator Mode locks after five minutes without activity. Use Change station PIN from Operator Settings to change it. If the PIN is forgotten, close PhotoBooth and use the OS-account recovery command documented in the Operator Authentication ADR.
+
 The Windows Wails profile remains at %LOCALAPPDATA%\PhotoBooth\store-config-v1.json for path compatibility, but its JSON schema is now v2. Schema-v1 profiles migrate in memory and are only rewritten when settings are explicitly saved. If the existing profile is invalid, the UI reports a repair warning instead of silently replacing it. Back up the profile before manual edits.
 
 When capture and rendering finish but the final local save fails, the result screen offers **Retry local save**. Free space or resolve the storage issue, then use that action; it reuses the preserved render and does not open the camera or repeat capture. The equivalent operator CLI is documented below.

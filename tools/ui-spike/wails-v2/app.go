@@ -115,8 +115,8 @@ func (a *App) startup(ctx context.Context) {
 	}
 
 	// Initialize the station profile and local operator credential store before
-	// exposing the Wails bindings. A missing credential remains guest-usable,
-	// but operator-only operations stay unavailable until CLI provisioning.
+	// exposing the Wails bindings. A missing credential remains guest-usable;
+	// the first hidden Operator entry creates the station PIN in the UI.
 	if err := a.preparePlayerPaths(); err != nil {
 		a.operatorInitErr = err
 		return

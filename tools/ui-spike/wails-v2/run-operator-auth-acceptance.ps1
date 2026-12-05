@@ -8,10 +8,13 @@ $profile = $null
 
 try {
     $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
-    $appExe = Join-Path $PSScriptRoot 'build\bin\wails-v2.exe'
-
-    if (-not (Test-Path $appExe)) {
-        throw "Wails build not found: $appExe. Run 'wails build -clean' from tools/ui-spike/wails-v2 first."
+    $appCandidates = @(
+        (Join-Path $PSScriptRoot 'build\bin\PhotoBooth.exe'),
+        (Join-Path $PSScriptRoot 'build\bin\wails-v2.exe')
+    )
+    $appExe = $appCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $appExe) {
+        throw "Wails build not found. Run 'wails build -clean' from tools/ui-spike/wails-v2 first."
     }
 
     $profileName = 'PhotoBooth-OperatorAcceptance-' + [Guid]::NewGuid().ToString('N')
@@ -30,14 +33,8 @@ try {
     Write-Host 'Do NOT enter the real booth PIN. Choose a temporary 8-digit test PIN.'
     Write-Host 'The profile and test credential are deleted when this script exits.'
     Write-Host ''
-    Write-Host 'First-time setup: enter and confirm your temporary test PIN below.'
-    Write-Host ''
-
-    & go run ./cmd/operator-setup
-    if ($LASTEXITCODE -ne 0) {
-        throw "operator-setup failed with exit code $LASTEXITCODE"
-    }
-
+    Write-Host 'First-time setup now happens inside the app. No CLI provisioning is needed.'
+    Write-Host 'The app will ask you to create and confirm a temporary 8-digit test PIN.'
     Write-Host ''
     Write-Host 'Synthetic-only mode is enabled. The physical camera will not be opened.'
     Write-Host 'IMPORTANT: the app intentionally opens in Customer Mode after every start.'
@@ -45,12 +42,15 @@ try {
     Write-Host 'within 2.5 seconds. The PIN keypad appears only after this hidden gesture.'
     Write-Host ''
     Write-Host 'Manual checks to perform in the app:'
-    Write-Host '  1. Five-tap the PB logo, enter an incorrect PIN, and verify the generic error.'
-    Write-Host '  2. Close the app, answer Y to restart, repeat the PB gesture and verify backoff persists.'
-    Write-Host '  3. Enter the correct test PIN and confirm Operator Settings opens only after authentication.'
-    Write-Host '  4. Change the PIN, return to Customer Mode, then authenticate with the new PIN.'
-    Write-Host '  5. Leave Operator Mode idle for five minutes and confirm it returns to Customer Mode.'
-    Write-Host '  6. Re-enter Operator Mode and test Exit application.'
+    Write-Host '  1. On first entry, create an 8-digit PIN and enter it again to confirm.'
+    Write-Host '  2. Verify successful setup opens Operator Settings without a second login.'
+    Write-Host '  3. Return to booth, restart the app, and verify it opens in Customer Mode.'
+    Write-Host '  4. Five-tap the PB logo, enter an incorrect PIN, and verify the generic error/backoff.'
+    Write-Host '  5. Close the app, answer Y to restart, and verify backoff persists.'
+    Write-Host '  6. Enter the correct test PIN and verify Operator Settings opens.'
+    Write-Host '  7. Change the PIN, return to Customer Mode, then authenticate with the new PIN.'
+    Write-Host '  8. Leave Operator Mode idle for five minutes and confirm it returns to Customer Mode.'
+    Write-Host '  9. Re-enter Operator Mode and test Exit application.'
     Write-Host ''
 
     do {

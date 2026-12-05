@@ -126,6 +126,10 @@ export function OpenPhotoSessionFolder(arg1) {
   return window['go']['main']['App']['OpenPhotoSessionFolder'](arg1);
 }
 
+export function OperatorSetupRequired() {
+  return window['go']['main']['App']['OperatorSetupRequired']();
+}
+
 export function Ping(arg1) {
   return window['go']['main']['App']['Ping'](arg1);
 }
@@ -188,6 +192,10 @@ export function SavePlayerSettings(arg1) {
 
 export function SetSmbAdminEnabled(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['SetSmbAdminEnabled'](arg1, arg2, arg3, arg4);
+}
+
+export function SetupOperatorPIN(arg1) {
+  return window['go']['main']['App']['SetupOperatorPIN'](arg1);
 }
 
 export function SimulateCameraDisconnect(arg1) {

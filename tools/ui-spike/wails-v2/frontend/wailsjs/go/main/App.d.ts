@@ -64,6 +64,8 @@ export function OpenPhotoOutputFolder(arg1:string):Promise<void>;
 
 export function OpenPhotoSessionFolder(arg1:string):Promise<void>;
 
+export function OperatorSetupRequired():Promise<boolean>;
+
 export function Ping(arg1:number):Promise<number>;
 
 export function PreviewRetentionCleanup():Promise<main.RetentionPreview>;
@@ -95,6 +97,8 @@ export function RollbackActiveFrame():Promise<main.PlayerSettings>;
 export function SavePlayerSettings(arg1:main.PlayerSettings):Promise<main.PlayerSettings>;
 
 export function SetSmbAdminEnabled(arg1:boolean,arg2:string,arg3:string,arg4:string):Promise<void>;
+
+export function SetupOperatorPIN(arg1:string):Promise<void>;
 
 export function SimulateCameraDisconnect(arg1:string):Promise<main.DemoSession>;
 
