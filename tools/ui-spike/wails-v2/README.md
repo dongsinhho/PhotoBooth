@@ -141,6 +141,17 @@ Build the Wails executable, connect the reference Logitech B525, then run:
 
 The smoke runs the real idle-preview path through the Wails UI, waits for an actual decoded preview image, starts one real three-shot session while preview is active, verifies capture/render/local output, returns to idle and verifies that preview resumes. It uses a unique temporary `PHOTOBOOTH_DATA_DIR`, deletes all test photos/profile data, and retains only a JSON summary under `%TEMP%`.
 
-Architecture: preview is idle-only and shares the exact Windows Media Foundation worker used by capture. The UI acknowledges a frame only after image load/decode succeeds; a decode error is not ACKed. The backend does not read/publish the next frame until that acknowledgement. Stale/duplicate ACKs are rejected. The interval caps publication at 5 FPS and a 2-second timeout stops a stalled preview. Preview closes before capture, Settings or app shutdown; if native cleanup cannot be confirmed within 7 seconds, capture fails closed rather than opening another camera provider. The same UI screen exposes a retry state when the camera is unavailable.
+Architecture: preview is idle-only and shares the same platform-native camera provider used by capture (Windows Media Foundation on Windows, V4L2 on Linux). The UI acknowledges a frame only after image load/decode succeeds; a decode error is not ACKed. The backend does not read/publish the next frame until that acknowledgement. Stale/duplicate ACKs are rejected. The interval caps publication at 5 FPS and a 2-second timeout stops a stalled preview. Preview closes before capture, Settings or app shutdown; if native cleanup cannot be confirmed within 7 seconds, capture fails closed rather than opening another camera provider. The same UI screen exposes a retry state when the camera is unavailable.
 
 On 2026-10-31, the physical B525 smoke passed: preview rendered before capture, one three-shot capture session completed with 3/3 captures, render and local output, then preview rendered again after returning to idle. Report: `%TEMP%\photobooth-wails-preview-2f6b66c9f67e4e55a66bf190ba6ffa1e.json`. This is one functional UI smoke; it is not a full-day preview soak or production UI certification. See [ADR 0020](../../../docs/adr/0020-idle-only-camera-preview.md).
+
+
+## Linux camera backend wiring (evaluation)
+
+On Linux, the Wails evaluation build selects the V4L2 provider from
+camera.provider=v4l2. New profiles default to /dev/video0, 640x480 MJPEG at
+15 FPS and a one-second warm-up. Idle preview and photo-session capture share
+the same provider and bounded recovery wrapper. Native Ubuntu camera
+preview/capture, physical USB hotplug, kiosk and printer acceptance remain
+pending because the WSL build host currently exposes no /dev/videoN node.
+This Wails project remains an engineering spike, not the selected production UI.

@@ -176,6 +176,9 @@ func (a *App) startPhotoSessionWithOperator(demo, operatorInitiated bool) (Playe
 	}
 	runConfig := a.playerRuntimeConfigLocked()
 	mode, message := "Windows webcam", "Preparing camera and frame…"
+	if runtime.GOOS == "linux" {
+		mode = "Linux V4L2 webcam"
+	}
 	if demo {
 		mode, message = "Synthetic camera", "Preparing a demo capture…"
 	}

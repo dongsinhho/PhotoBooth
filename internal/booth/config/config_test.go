@@ -146,6 +146,14 @@ func TestValidateRejectsInvalidAndUnimplementedSettings(t *testing.T) {
 	}
 }
 
+func TestValidateAcceptsV4L2Provider(t *testing.T) {
+	cfg := Defaults()
+	cfg.Camera.Provider = "v4l2"
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("Validate() with v4l2 provider: %v", err)
+	}
+}
+
 func TestLoadRejectsDirectoryAndMissingPath(t *testing.T) {
 	if _, err := Load(""); err == nil {
 		t.Fatal("Load empty path should fail")

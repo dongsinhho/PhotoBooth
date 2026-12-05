@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -165,7 +166,7 @@ func (a *App) SavePlayerSettings(settings PlayerSettings) (PlayerSettings, error
 	}
 
 	cfg.SchemaVersion = stationconfig.CurrentSchemaVersion
-	cfg.Camera.Provider = "windowsmf"
+	applyPlatformCameraDefaults(&cfg)
 	if cfg.Camera.Width < 1 {
 		cfg.Camera.Width = playerWidth
 	}
@@ -253,6 +254,28 @@ func pathWithin(parent, child string) bool {
 // loadStationConfig initializes the local, offline station profile only once.
 // An invalid existing config is never overwritten automatically. A safe in-memory
 // default keeps the settings screen available so the operator can repair it.
+func platformCameraProvider() string {
+	if runtime.GOOS == "linux" {
+		return "v4l2"
+	}
+	return "windowsmf"
+}
+
+func applyPlatformCameraDefaults(cfg *stationconfig.StoreConfig) {
+	if cfg == nil {
+		return
+	}
+	provider := platformCameraProvider()
+	if cfg.Camera.Provider != provider {
+		cfg.Camera.Device = strings.TrimSpace(os.Getenv("PHOTOBOOTH_CAMERA_DEVICE"))
+		if runtime.GOOS == "linux" {
+			cfg.Camera.Width, cfg.Camera.Height, cfg.Camera.FPS = 640, 480, 15
+		} else {
+			cfg.Camera.Width, cfg.Camera.Height, cfg.Camera.FPS = 1280, 720, 30
+		}
+	}
+	cfg.Camera.Provider = provider
+}
 func (a *App) loadStationConfig(base string) error {
 	framesDir := filepath.Join(base, "frames")
 	defaultFrame := filepath.Join(framesDir, "photo-strip-v1.json")
@@ -275,7 +298,7 @@ func (a *App) loadStationConfig(base string) error {
 	cfg, err := stationconfig.Load(configPath)
 	if errors.Is(err, os.ErrNotExist) {
 		cfg = stationconfig.Defaults()
-		cfg.Camera.Provider = "windowsmf"
+		applyPlatformCameraDefaults(&cfg)
 		cfg.Camera.Device = strings.TrimSpace(os.Getenv("PHOTOBOOTH_CAMERA_DEVICE"))
 		cfg.Frame.ConfigPath = defaultFrame
 		cfg.Storage.SessionsDir = workDir
@@ -285,7 +308,7 @@ func (a *App) loadStationConfig(base string) error {
 		}
 	} else if err != nil {
 		cfg = stationconfig.Defaults()
-		cfg.Camera.Provider = "windowsmf"
+		applyPlatformCameraDefaults(&cfg)
 		cfg.Camera.Device = strings.TrimSpace(os.Getenv("PHOTOBOOTH_CAMERA_DEVICE"))
 		cfg.Frame.ConfigPath = defaultFrame
 		cfg.Storage.SessionsDir = workDir
@@ -293,8 +316,10 @@ func (a *App) loadStationConfig(base string) error {
 		a.settingsError = "Saved station config is invalid and has not been overwritten: " + err.Error() + ". Review the settings and save a valid replacement."
 	}
 
-	if cfg.Camera.Provider != "windowsmf" && a.settingsError == "" {
-		a.settingsError = fmt.Sprintf("Wails real-camera sessions require camera.provider=windowsmf; the saved value is %q. Save the settings to repair this profile.", cfg.Camera.Provider)
+	// Camera backends are OS-specific. A profile moved between Windows and
+	// Linux keeps its booth/output settings but adopts the native camera backend.
+	if cfg.Camera.Provider != platformCameraProvider() {
+		applyPlatformCameraDefaults(&cfg)
 	}
 	if slots, slotErr := render.New().SlotCount(context.Background(), cfg.Frame.ConfigPath); slotErr != nil {
 		if a.settingsError == "" {
