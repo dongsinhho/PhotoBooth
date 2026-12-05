@@ -161,3 +161,75 @@ func TestOperatorAuthenticationDoesNotDiscloseCredentialPresence(t *testing.T) {
 		t.Fatalf("credential state leaked through errors: unconfigured=%q configured=%q", unconfiguredErr, configuredErr)
 	}
 }
+
+func TestFirstOperatorEntryCanSetPINAndOpenOperatorMode(t *testing.T) {
+	app := NewApp()
+	app.ctx = context.Background()
+	app.playerDataDir = t.TempDir()
+	controller := operatorauth.New(operatorauth.StorePath(app.playerDataDir))
+	if _, err := controller.Load(); err != nil {
+		t.Fatal(err)
+	}
+	app.operatorAccess = controller
+
+	required, err := app.OperatorSetupRequired()
+	if err != nil || !required {
+		t.Fatalf("fresh station setup status = %v, %v; want true, nil", required, err)
+	}
+	if err := app.SetupOperatorPIN("48271639"); err != nil {
+		t.Fatalf("SetupOperatorPIN: %v", err)
+	}
+	if state := controller.Status(); state.Mode != "operator" || !state.Configured {
+		t.Fatalf("state after first setup = %+v, want configured Operator Mode", state)
+	}
+	required, err = app.OperatorSetupRequired()
+	if err != nil || required {
+		t.Fatalf("configured station setup status = %v, %v; want false, nil", required, err)
+	}
+	if _, err := app.GetPlayerSettings(); err != nil {
+		t.Fatalf("settings should be authorized after first setup: %v", err)
+	}
+}
+
+func TestFirstOperatorSetupRefusesWhileGuestWorkflowIsActive(t *testing.T) {
+	app := NewApp()
+	app.ctx = context.Background()
+	app.playerDataDir = t.TempDir()
+	controller := operatorauth.New(operatorauth.StorePath(app.playerDataDir))
+	if _, err := controller.Load(); err != nil {
+		t.Fatal(err)
+	}
+	app.operatorAccess = controller
+	app.playerRunning = true
+
+	if err := app.SetupOperatorPIN("48271639"); !errors.Is(err, ErrOperatorTransitionBusy) {
+		t.Fatalf("first setup during guest workflow error = %v, want ErrOperatorTransitionBusy", err)
+	}
+	if state := controller.Status(); state.Mode != "setup_required" || state.Configured {
+		t.Fatalf("state after refused setup = %+v, want unconfigured setup_required", state)
+	}
+}
+
+func TestFirstOperatorSetupCannotReplaceExistingPIN(t *testing.T) {
+	app := NewApp()
+	app.ctx = context.Background()
+	app.playerDataDir = t.TempDir()
+	controller := operatorauth.New(operatorauth.StorePath(app.playerDataDir))
+	if _, err := controller.Load(); err != nil {
+		t.Fatal(err)
+	}
+	if err := controller.Setup("48271639"); err != nil {
+		t.Fatal(err)
+	}
+	app.operatorAccess = controller
+
+	if required, err := app.OperatorSetupRequired(); err != nil || required {
+		t.Fatalf("configured setup status = %v, %v; want false, nil", required, err)
+	}
+	if err := app.SetupOperatorPIN("11112222"); !errors.Is(err, ErrOperatorAuthenticationFailed) {
+		t.Fatalf("second first-time setup error = %v, want generic rejection", err)
+	}
+	if _, err := controller.Authenticate("48271639"); err != nil {
+		t.Fatalf("original PIN should remain valid: %v", err)
+	}
+}

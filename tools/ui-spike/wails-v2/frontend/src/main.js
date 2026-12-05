@@ -48,6 +48,8 @@ import {
   ToggleKioskMode,
   ExitKioskMode,
   AuthenticateOperator,
+  OperatorSetupRequired,
+  SetupOperatorPIN,
   LockOperatorMode,
   ExitPhotoBooth,
   TouchOperatorActivity,
@@ -87,6 +89,8 @@ const appState = {
   },
   kioskMode: false,
   operatorPin: '',
+  operatorPinFirst: '',
+  operatorSetupMode: false,
   operatorBusy: false,
   operatorMode: false,
   lastOperatorTouchAt: 0,
@@ -1298,9 +1302,11 @@ function setOperatorAuthError(message) {
 function renderOperatorPIN() {
   const length = appState.operatorPin.length;
   byId('operator-pin-dots').textContent = Array.from({ length: 8 }, (_, index) =>
-    index < length ? '?' : '?'
+    index < length ? '●' : '○'
   ).join('  ');
-  byId('operator-auth-submit').disabled = length !== 8 || appState.operatorBusy;
+  const submit = byId('operator-auth-submit');
+  submit.disabled = length !== 8 || appState.operatorBusy;
+  submit.textContent = appState.operatorSetupMode ? 'Create PIN' : 'Unlock settings';
 }
 
 function handleOperatorEntryGesture() {
@@ -1322,10 +1328,13 @@ function handleOperatorEntryGesture() {
 async function beginOperatorLogin() {
   try {
     appState.operatorPin = '';
+    appState.operatorPinFirst = '';
+    appState.operatorSetupMode = await OperatorSetupRequired();
     setOperatorAuthError('');
-    // Always show the same PIN challenge. Credential existence/configuration
-    // is not disclosed to Customer Mode; unconfigured stores fail generically.
-    byId('operator-auth-message').textContent = 'Enter the 8-digit station PIN to open settings.';
+    byId('operator-auth-title').textContent = appState.operatorSetupMode ? 'Create operator PIN' : 'Operator access';
+    byId('operator-auth-message').textContent = appState.operatorSetupMode
+      ? 'Create an 8-digit PIN for this booth. You will enter it twice to confirm.'
+      : 'Enter the 8-digit station PIN to open settings.';
     byId('operator-keypad').classList.remove('hidden');
     byId('operator-auth-submit').classList.remove('hidden');
     byId('operator-pin-dots').classList.remove('hidden');
@@ -1338,6 +1347,8 @@ async function beginOperatorLogin() {
 
 function closeOperatorLogin() {
   appState.operatorPin = '';
+  appState.operatorPinFirst = '';
+  appState.operatorSetupMode = false;
   appState.operatorBusy = false;
   byId('operator-auth-overlay').classList.add('hidden');
   setOperatorAuthError('');
@@ -1349,7 +1360,22 @@ function addOperatorPINDigit(digit) {
   appState.operatorPin += digit;
   setOperatorAuthError('');
   renderOperatorPIN();
-  if (appState.operatorPin.length === 8) void submitOperatorLogin();
+  if (appState.operatorPin.length !== 8) return;
+
+  if (appState.operatorSetupMode && !appState.operatorPinFirst) {
+    appState.operatorPinFirst = appState.operatorPin;
+    appState.operatorPin = '';
+    byId('operator-auth-message').textContent = 'Enter the same 8-digit PIN again to confirm.';
+    renderOperatorPIN();
+    return;
+  }
+  if (appState.operatorSetupMode && appState.operatorPin !== appState.operatorPinFirst) {
+    appState.operatorPin = '';
+    setOperatorAuthError('The PINs do not match. Please enter the confirmation again.');
+    renderOperatorPIN();
+    return;
+  }
+  void submitOperatorLogin();
 }
 
 async function submitOperatorLogin() {
@@ -1358,15 +1384,37 @@ async function submitOperatorLogin() {
   renderOperatorPIN();
   setOperatorAuthError('');
   try {
-    await AuthenticateOperator(appState.operatorPin);
+    if (appState.operatorSetupMode) {
+      await SetupOperatorPIN(appState.operatorPinFirst);
+    } else {
+      await AuthenticateOperator(appState.operatorPin);
+    }
     appState.operatorPin = '';
+    appState.operatorPinFirst = '';
     appState.operatorMode = true;
     updateKioskMode(appState.kioskMode);
     closeOperatorLogin();
     await openSettings();
   } catch (error) {
     appState.operatorPin = '';
-    setOperatorAuthError('Operator authentication failed. Check the PIN or contact the booth operator.');
+    if (appState.operatorSetupMode) {
+      try {
+        const stillNeedsSetup = await OperatorSetupRequired();
+        if (!stillNeedsSetup) {
+          appState.operatorSetupMode = false;
+          appState.operatorPinFirst = '';
+          byId('operator-auth-title').textContent = 'Operator access';
+          byId('operator-auth-message').textContent = 'Enter the 8-digit station PIN to open settings.';
+          setOperatorAuthError('The station PIN is already configured. Enter it to continue.');
+        } else {
+          setOperatorAuthError('Could not create the station PIN. Please try again.');
+        }
+      } catch {
+        setOperatorAuthError('Operator setup is unavailable. Please restart PhotoBooth.');
+      }
+    } else {
+      setOperatorAuthError('Operator authentication failed. Check the PIN or wait before trying again.');
+    }
     renderOperatorPIN();
   } finally {
     appState.operatorBusy = false;

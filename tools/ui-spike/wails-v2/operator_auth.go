@@ -56,6 +56,45 @@ func (a *App) requireOperator() error {
 	return controller.Authorize()
 }
 
+// OperatorSetupRequired reports whether the station needs its first PIN.
+func (a *App) OperatorSetupRequired() (bool, error) {
+	controller := a.operatorController()
+	if controller == nil {
+		if a.operatorInitErr != nil {
+			return false, fmt.Errorf("operator authorization is unavailable: %w", a.operatorInitErr)
+		}
+		return false, errors.New("operator authorization is not initialized")
+	}
+	return controller.Status().Mode == "setup_required", nil
+}
+
+// SetupOperatorPIN creates the first station PIN and opens Operator Mode.
+func (a *App) SetupOperatorPIN(pin string) error {
+	controller := a.operatorController()
+	if controller == nil {
+		return ErrOperatorAuthenticationFailed
+	}
+	a.cameraLifecycleMu.Lock()
+	defer a.cameraLifecycleMu.Unlock()
+	if err := a.operatorTransitionReadyLocked(); err != nil {
+		return err
+	}
+	if controller.Status().Mode != "setup_required" {
+		return ErrOperatorAuthenticationFailed
+	}
+	if err := a.stopCameraPreviewLocked(); err != nil {
+		return fmt.Errorf("camera preview could not be released; PIN was not created: %w", err)
+	}
+	if err := controller.Setup(pin); err != nil {
+		return err
+	}
+	if _, err := controller.Authenticate(pin); err != nil {
+		controller.Lock()
+		return fmt.Errorf("PIN was created but Operator Mode could not be opened: %w", err)
+	}
+	return nil
+}
+
 func (a *App) AuthenticateOperator(pin string) error {
 	controller := a.operatorController()
 	if controller == nil {
