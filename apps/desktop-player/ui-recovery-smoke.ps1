@@ -190,7 +190,7 @@ function Assert-FixtureHashesUnchanged([string]$SessionId) {
 
 try {
     New-Item -ItemType Directory -Path $dataRoot -Force | Out-Null
-    $framePath = Join-Path $repoRoot 'tools\ui-spike\wails-v2\assets\photo-strip-v1.json'
+    $framePath = Join-Path $repoRoot 'apps\desktop-player\assets\photo-strip-v1.json'
     if (!(Test-Path $framePath -PathType Leaf)) { throw "Synthetic smoke frame is missing: $framePath" }
 
     $cfg = [ordered]@{

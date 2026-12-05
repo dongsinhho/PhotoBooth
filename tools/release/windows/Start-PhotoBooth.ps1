@@ -47,5 +47,5 @@ finally {
     [Environment]::SetEnvironmentVariable('PHOTOBOOTH_KIOSK', $previousKioskValue, 'Process')
 }
 
-Write-Host "PhotoBooth Windows Preview $($pointer.active_version) started (PID $($process.Id))."
+Write-Host "PhotoBooth Windows $($pointer.active_version) started (PID $($process.Id))."
 Write-Host 'Operator data remains under %LOCALAPPDATA%\PhotoBooth and is not part of the release folder.'

@@ -1,6 +1,6 @@
 # Third-party notices and license inventory
 
-**Status: runtime dependency notices collected for the current Windows Wails build.** This inventory is generated from the non-standard-library module closure returned by `go list -deps .` inside `tools/ui-spike/wails-v2` on Windows amd64. The collector fails the release build if a runtime module or version is missing from `third_party/licenses/manifest.json`, or if a referenced notice file is missing.
+**Status: runtime dependency notices collected for the current Windows Wails build.** This inventory is generated from the non-standard-library module closure returned by `go list -deps .` inside `apps/desktop-player` on Windows amd64. The collector fails the release build if a runtime module or version is missing from `third_party/licenses/manifest.json`, or if a referenced notice file is missing.
 
 This is a technical redistribution inventory, not legal advice or a representation that SignPath Foundation has accepted the project.
 
@@ -12,7 +12,7 @@ Third-party code is not relicensed by PhotoBooth's root MIT file. Preserve the u
 
 ## Windows application runtime dependency closure
 
-**Target:** Windows amd64 Wails application built from `tools/ui-spike/wails-v2` using Go 1.25.0 and Wails v2.17.0.
+**Target:** Windows amd64 Wails application built from `apps/desktop-player` using Go 1.26.0 and Wails v2.17.1.
 
 The collector observed 13 third-party Go modules (excluding the two local PhotoBooth modules and the Go standard library):
 
@@ -25,7 +25,7 @@ The collector observed 13 third-party Go modules (excluding the two local PhotoB
 | `github.com/pkg/errors` | v0.9.1 | BSD-2-Clause |
 | `github.com/rivo/uniseg` | v0.4.7 | MIT |
 | `github.com/wailsapp/go-webview2` | v1.0.22 | MIT |
-| `github.com/wailsapp/wails/v2` | v2.17.0 | MIT |
+| `github.com/wailsapp/wails/v2` | v2.17.1 | MIT |
 | `golang.org/x/crypto` | v0.53.0 | BSD-3-Clause |
 | `golang.org/x/image` | v0.41.0 | BSD-3-Clause |
 | `golang.org/x/sys` | v0.46.0 | BSD-3-Clause |
@@ -63,10 +63,10 @@ These are Vite 7.3.7 and its frontend build-tool dependency tree. `package.json`
 
 The only tracked image assets in the Windows Wails build folder are Wails' default application icon pair:
 
-- `tools/ui-spike/wails-v2/build/appicon.png`
-- `tools/ui-spike/wails-v2/build/windows/icon.ico`
+- `apps/desktop-player/build/appicon.png`
+- `apps/desktop-player/build/windows/icon.ico`
 
-Both files were byte-for-byte matched with the Wails v2.17.0 source tree:
+Both files were byte-for-byte matched with the Wails v2.17.1 source tree:
 - `v2/pkg/buildassets/build/appicon.png`, Git blob SHA-1 `63617fe4f746b8a878bd5f44725f4f317b9d9850`
 - `v2/pkg/buildassets/build/windows/icon.ico`, Git blob SHA-1 `f33479841c61728c8b5ee076ed13771c68e48b40`
 

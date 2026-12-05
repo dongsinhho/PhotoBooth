@@ -27,7 +27,7 @@ func main() {
 	}
 
 	err = wails.Run(&options.App{
-		Title:            "PhotoBooth · Windows Preview",
+		Title:            "PhotoBooth",
 		Width:            1280,
 		Height:           800,
 		MinWidth:         960,
@@ -46,7 +46,7 @@ func main() {
 		},
 	})
 	if err != nil {
-		println("PhotoBooth Kiosk UI spike:", err.Error())
+		println("PhotoBooth:", err.Error())
 		os.Exit(1)
 	}
 }

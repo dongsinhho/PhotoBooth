@@ -26,7 +26,7 @@ if (![string]::IsNullOrWhiteSpace($SigningCertificateThumbprint)) {
 }
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
-$uiDirectory = Join-Path $repoRoot 'tools\ui-spike\wails-v2'
+$uiDirectory = Join-Path $repoRoot 'apps\desktop-player'
 $executable = Join-Path $uiDirectory 'build\bin\PhotoBooth.exe'
 $smbAdminHelper = Join-Path $repoRoot 'tools\self-service\manage-smb-remote-admin.ps1'
 $launcher = Join-Path $repoRoot 'run-photobooth.ps1'
@@ -40,10 +40,10 @@ if (!$SkipBuild) {
     if (!(Test-Path -LiteralPath $launcher -PathType Leaf)) {
         throw "Root build launcher is missing: $launcher"
     }
-    Write-Host 'Building the isolated Wails Windows Preview through run-photobooth.ps1...'
+    Write-Host 'Building the Wails Windows desktop application through run-photobooth.ps1...'
     & $launcher -NoLaunch
     if ($LASTEXITCODE -ne 0) {
-        throw "The PhotoBooth Windows Preview build failed with exit code $LASTEXITCODE."
+        throw "The PhotoBooth Windows build failed with exit code $LASTEXITCODE."
     }
 }
 else {
@@ -176,13 +176,13 @@ try {
         build = [ordered]@{
             created_utc = [DateTime]::UtcNow.ToString('o')
             go_version = $goVersion
-            wails_version = '2.17.0'
+            wails_version = '2.17.1'
         }
         distribution = [ordered]@{
             signed = [bool]$signingCertificate
             signer_thumbprint = if ($signingCertificate) { $signingCertificate.Thumbprint.ToUpperInvariant() } else { $null }
             signature_type = if ($signingCertificate) { 'Authenticode-SHA256' } else { $null }
-            intended_use = if ($signingCertificate) { 'publisher-signed Windows Preview release candidate; production UI approval remains separate' } else { 'internal Windows Preview evaluation only' }
+            intended_use = if ($signingCertificate) { 'publisher-signed Windows Preview release candidate; target hardware and production release acceptance remain separate' } else { 'internal Windows Preview evaluation only' }
         }
     }
 
@@ -203,7 +203,7 @@ try {
         )
     }
 
-    $packageTitle = if ($signingCertificate) { 'PhotoBooth Windows Preview - signed release candidate' } else { 'PhotoBooth Windows Preview - unsigned internal alpha package' }
+    $packageTitle = if ($signingCertificate) { 'PhotoBooth Windows - signed release candidate' } else { 'PhotoBooth Windows - unsigned internal alpha package' }
     $readme = @"
 $packageTitle
 

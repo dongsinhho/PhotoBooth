@@ -74,9 +74,9 @@ New-Item -ItemType Directory -Path $validationRoot -Force | Out-Null
 $archive = $null
 try {
     $archive = [IO.Compression.ZipFile]::OpenRead($PackagePath)
-    $allowed = @('PhotoBooth.exe', 'README.txt', 'release-manifest.json', 'release-manifest.ps1', 'manage-smb-remote-admin.ps1')
-    if ($archive.Entries.Count -lt 3 -or $archive.Entries.Count -gt 4) {
-        throw 'Release package has an unexpected number of entries.'
+    $allowed = @('PhotoBooth.exe', 'README.txt', 'LICENSE.txt', 'THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_LICENSES.txt', 'release-manifest.json', 'release-manifest.ps1', 'manage-smb-remote-admin.ps1')
+    if ($archive.Entries.Count -notin @(3, 4, 7)) {
+        throw 'Release package has an unexpected number of entries. Expected a legacy 3/4-file package or the current 7-file package.'
     }
     $seen = @{}
     foreach ($entry in $archive.Entries) {
@@ -93,6 +93,17 @@ try {
         } finally {
             $destinationStream.Dispose()
             $sourceStream.Dispose()
+        }
+    }
+    foreach ($required in @('PhotoBooth.exe', 'README.txt')) {
+        if (!$seen.ContainsKey($required)) { throw "Release package is missing required entry: $required" }
+    }
+    if ($seen.ContainsKey('release-manifest.json') -eq $seen.ContainsKey('release-manifest.ps1')) {
+        throw 'Release package must contain exactly one release manifest.'
+    }
+    if ($archive.Entries.Count -eq 7) {
+        foreach ($requiredNotice in @('LICENSE.txt', 'THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_LICENSES.txt', 'manage-smb-remote-admin.ps1')) {
+            if (!$seen.ContainsKey($requiredNotice)) { throw "Current release package is missing notice entry: $requiredNotice" }
         }
     }
     [void](Assert-PhotoBoothReleaseDirectory -ReleaseDirectory $validationRoot -ExpectedVersion $Version -AllowUnsignedPreview:$AllowUnsignedPreview)

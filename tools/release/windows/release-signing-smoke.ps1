@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Release.Common.ps1')
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
-$sourceExe = Join-Path $repoRoot 'tools\ui-spike\wails-v2\build\bin\PhotoBooth.exe'
+$sourceExe = Join-Path $repoRoot 'apps\desktop-player\build\bin\PhotoBooth.exe'
 $sourceHelper = Join-Path $repoRoot 'tools\self-service\manage-smb-remote-admin.ps1'
 $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ('photobooth-release-signing-smoke-' + [guid]::NewGuid().ToString('N'))
 $certificate = $null

@@ -150,7 +150,7 @@ function Read-PhotoBoothReleaseManifest {
     }
     if ($manifest.product -ne $script:PhotoBoothReleaseProduct -or
         @('internal-alpha', 'signed-candidate') -notcontains [string]$manifest.channel) {
-        throw 'Release manifest product/channel does not match a supported PhotoBooth Windows Preview release channel.'
+        throw 'Release manifest product/channel does not match a supported PhotoBooth Windows release channel.'
     }
     Assert-PhotoBoothVersion ([string]$manifest.version)
     if ($manifest.target -ne 'windows-amd64' -or $manifest.entrypoint -ne 'PhotoBooth.exe') {

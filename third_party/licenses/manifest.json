@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "target": "PhotoBooth Windows Wails application (GOOS=windows, GOARCH=amd64)",
-  "dependency_scope": "Non-standard-library modules in `go list -deps .` from tools/ui-spike/wails-v2",
+  "target": "PhotoBooth Windows amd64 Wails application under apps/desktop-player",
+  "dependency_scope": "Non-standard-library modules in GOOS=windows GOARCH=amd64 go list -deps from apps/desktop-player",
   "modules": [
     {
       "path": "github.com/Kirizu-Official/windows-camera-go",
@@ -62,20 +62,20 @@
     },
     {
       "path": "github.com/wailsapp/wails/v2",
-      "version": "v2.17.0",
+      "version": "v2.17.1",
       "license": "MIT",
       "files": [
-        "third_party/licenses/github.com_wailsapp_wails_v2-v2.17.0-LICENSE"
+        "third_party/licenses/github.com_wailsapp_wails_v2-v2.17.1-LICENSE"
       ],
-      "notes": "Includes the matching v2.17.0 build appicon.png and windows/icon.ico assets; source blob hashes are recorded in THIRD_PARTY_NOTICES.md."
+      "notes": "Wails v2.17.1 MIT license; bundled default icon assets were byte-compared against this exact upstream version."
     },
     {
       "path": "golang.org/x/crypto",
-      "version": "v0.53.0",
+      "version": "v0.57.0",
       "license": "BSD-3-Clause",
       "files": [
-        "third_party/licenses/golang.org_x_crypto-v0.53.0-LICENSE",
-        "third_party/licenses/golang.org_x_crypto-v0.53.0-PATENTS"
+        "third_party/licenses/golang.org_x_crypto-v0.57.0-LICENSE",
+        "third_party/licenses/golang.org_x_crypto-v0.57.0-PATENTS"
       ]
     },
     {
@@ -89,20 +89,20 @@
     },
     {
       "path": "golang.org/x/sys",
-      "version": "v0.46.0",
+      "version": "v0.48.0",
       "license": "BSD-3-Clause",
       "files": [
-        "third_party/licenses/golang.org_x_sys-v0.46.0-LICENSE",
-        "third_party/licenses/golang.org_x_sys-v0.46.0-PATENTS"
+        "third_party/licenses/golang.org_x_sys-v0.48.0-LICENSE",
+        "third_party/licenses/golang.org_x_sys-v0.48.0-PATENTS"
       ]
     },
     {
       "path": "golang.org/x/text",
-      "version": "v0.39.0",
+      "version": "v0.42.0",
       "license": "BSD-3-Clause",
       "files": [
-        "third_party/licenses/golang.org_x_text-v0.39.0-LICENSE",
-        "third_party/licenses/golang.org_x_text-v0.39.0-PATENTS"
+        "third_party/licenses/golang.org_x_text-v0.42.0-LICENSE",
+        "third_party/licenses/golang.org_x_text-v0.42.0-PATENTS"
       ]
     },
     {

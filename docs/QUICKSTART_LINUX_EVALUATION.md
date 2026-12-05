@@ -229,3 +229,8 @@ This is repeatable Linux mount/runtime evidence for the WSL2 environment only. I
 The GitHub Actions workflow `.github/workflows/linux-build.yml` runs on pushes to `main`, pull requests and manual dispatch. It uses an Ubuntu 24.04 amd64 runner to install GTK3/WebKit2GTK 4.1, run the root Go tests, build the frontend, run the isolated Wails module tests, and compile the Linux amd64 Wails executable. It verifies the ELF architecture and checks that `ldd` reports no unresolved shared libraries before uploading `PhotoBooth-linux-amd64-evaluation` with a SHA-256 checksum.
 
 The CI artifact is an evaluation binary, not a `.deb`, installer or production release. The CI runner is Ubuntu 24.04; it is a separate compile check from the local Ubuntu 26.04.1 WSL2 evaluation described above. A successful build does not validate a physical Ubuntu desktop, camera capture, printer integration, kiosk deployment, auto-start, installation/update, native USB behavior or production support. The artifact is retained by GitHub Actions for 14 days.
+
+
+## Production deployment guide
+
+The current production-oriented Ubuntu 24.04 package and per-user startup instructions are documented in QUICKSTART_LINUX.md. This older document remains focused on the WSL/Linux engineering evaluation and must not be treated as native hardware acceptance.

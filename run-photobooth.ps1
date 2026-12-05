@@ -1,4 +1,4 @@
-# Build and launch the Windows PhotoBooth UI candidate.
+# Build and launch the Windows PhotoBooth desktop application.
 # The Wails module stays isolated so the root Go core remains on Go 1.24.8.
 [CmdletBinding()]
 param(
@@ -17,7 +17,7 @@ if ($Kiosk -and $Windowed) {
 # explicit development/diagnostic opt-out; -Kiosk remains for compatibility.
 $kioskEnvironmentValue = if ($Windowed) { '0' } else { '1' }
 $repoRoot = $PSScriptRoot
-$uiDir = Join-Path $repoRoot 'tools\ui-spike\wails-v2'
+$uiDir = Join-Path $repoRoot 'apps\desktop-player'
 $binaryDir = Join-Path $uiDir 'build\bin'
 $exePath = Join-Path $binaryDir 'PhotoBooth.exe'
 $legacyExePath = Join-Path $binaryDir 'wails-v2.exe'
@@ -37,15 +37,32 @@ if (-not (Get-Command node -ErrorAction SilentlyContinue) -or
 
 Push-Location $uiDir
 try {
-    # Run inside the nested module: GOTOOLCHAIN=auto selects its Go 1.25
+    # Run inside the nested module: GOTOOLCHAIN=auto selects its Go 1.26
     # toolchain without changing the root/core module's Go 1.24.8 baseline.
-    $moduleGo = (& go version 2>&1 | Out-String).Trim()
-    if ($LASTEXITCODE -ne 0 -or $moduleGo -notmatch 'go version go([0-9]+\.[0-9]+\.[0-9]+)') {
+    # Go may download the module's newer toolchain and write progress to
+    # stderr. Start-Process file redirection prevents PowerShell 7's native
+    # stderr error records from terminating this script under Stop preference.
+    $goVersionStdout = Join-Path $env:TEMP "PhotoBooth-go-version-$PID.stdout"
+    $goVersionStderr = Join-Path $env:TEMP "PhotoBooth-go-version-$PID.stderr"
+    try {
+        $goVersionProcess = Start-Process -FilePath $goCommand.Source -ArgumentList @('version') -WorkingDirectory $uiDir -NoNewWindow -Wait -PassThru -RedirectStandardOutput $goVersionStdout -RedirectStandardError $goVersionStderr
+        $moduleGoRaw = Get-Content -LiteralPath $goVersionStdout -Raw -ErrorAction Stop
+        $moduleGo = if ($null -eq $moduleGoRaw) { '' } else { $moduleGoRaw.Trim() }
+        if (Test-Path -LiteralPath $goVersionStderr) {
+            $toolchainProgressRaw = Get-Content -LiteralPath $goVersionStderr -Raw -ErrorAction SilentlyContinue
+            $toolchainProgress = if ($null -eq $toolchainProgressRaw) { '' } else { $toolchainProgressRaw.Trim() }
+            if ($toolchainProgress) { Write-Host $toolchainProgress }
+        }
+    }
+    finally {
+        Remove-Item -LiteralPath $goVersionStdout, $goVersionStderr -Force -ErrorAction SilentlyContinue
+    }
+    if ($goVersionProcess.ExitCode -ne 0 -or $moduleGo -notmatch 'go version go([0-9]+\.[0-9]+\.[0-9]+)') {
         throw "Could not determine the Go toolchain for the Wails module. Output: $moduleGo"
     }
     $moduleVersion = [version]$Matches[1]
-    if ($moduleVersion -lt [version]'1.25.0') {
-        throw "The Wails UI requires Go 1.25.0 or newer; this module selected $moduleVersion."
+    if ($moduleVersion -lt [version]'1.26.0') {
+        throw "The Wails UI requires Go 1.26.0 or newer; this module selected $moduleVersion."
     }
 
     $goPath = (& go env GOPATH).Trim()
@@ -58,7 +75,7 @@ try {
         if ($wailsCommand) {
             $wails = $wailsCommand.Source
         } else {
-            throw "Wails CLI v2.17.0 was not found at $wails. Install it with: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.0"
+            throw "Wails CLI v2.17.1 was not found at $wails. Install it with: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1"
         }
     }
 
@@ -127,14 +144,14 @@ try {
     finally {
         [Environment]::SetEnvironmentVariable('PHOTOBOOTH_KIOSK', $previousKioskValue, 'Process')
     }
-    Write-Host "PhotoBooth Windows Preview started (PID $($process.Id))."
+    Write-Host "PhotoBooth started (PID $($process.Id))."
     Write-Host 'The idle screen starts the local webcam preview. Preview stops before capture and while Settings is open.'
     if ($Windowed) {
         Write-Host 'Windowed diagnostic mode is active. Guest mode changes remain restricted.'
     } else {
         Write-Host 'Fullscreen Customer Mode is active. Authenticate as Operator before changing window mode or exiting.'
     }
-    Write-Host 'This is an experimental Windows MVP candidate, not a production release.'
+    Write-Host 'Production release signing and target-hardware acceptance remain separate gates.'
 }
 finally {
     Pop-Location

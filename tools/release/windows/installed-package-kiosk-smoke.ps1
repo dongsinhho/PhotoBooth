@@ -14,8 +14,8 @@ $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 $buildScript = Join-Path $PSScriptRoot 'New-PhotoBoothWindowsPackage.ps1'
 $installScript = Join-Path $PSScriptRoot 'Install-PhotoBoothWindowsPackage.ps1'
 $startScript = Join-Path $PSScriptRoot 'Start-PhotoBooth.ps1'
-$kioskSmoke = Join-Path $repoRoot 'tools\ui-spike\wails-v2\ui-kiosk-mode-smoke.ps1'
-$settingsSmoke = Join-Path $repoRoot 'tools\ui-spike\wails-v2\ui-settings-persist-restart-smoke.ps1'
+$kioskSmoke = Join-Path $repoRoot 'apps\desktop-player\ui-kiosk-mode-smoke.ps1'
+$settingsSmoke = Join-Path $repoRoot 'apps\desktop-player\ui-settings-persist-restart-smoke.ps1'
 
 if (!(Test-Path -LiteralPath $kioskSmoke -PathType Leaf)) {
     throw "Kiosk UI smoke script is missing: $kioskSmoke"

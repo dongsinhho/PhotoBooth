@@ -28,7 +28,7 @@ The installer and rollback scripts expose -SkipAutoStart only for isolated tests
 - Explicit diagnostic: .\run-photobooth.ps1 -Windowed.
 - .\run-photobooth.ps1 -NoLaunch builds only.
 
-The current versioned package is still an internal-alpha ZIP plus PowerShell install/rollback scripts, not the final signed per-user Windows installer. Genuine publisher signing and installer certification remain separate gates.
+The versioned release ZIP is now wrapped by the NSIS per-user bootstrapper. CI builds an unsigned internal Preview installer artifact; it is not production-signed and must not be redistributed as a trusted production release. Genuine publisher signing, timestamping, trust pinning and clean target-machine install acceptance remain separate gates.
 
 
 ## Selected-account Windows logon acceptance
@@ -42,7 +42,7 @@ Follow tools/release/windows/WINDOWS_LOGON_ACCEPTANCE.md and the generated kit R
 
 ## Experimental Wails NSIS per-user prototype (not a booth release)
 
-The Wails shell now has a separate NSIS template smoke path. From `tools/ui-spike/wails-v2`, with Wails v2.17.0 and NSIS 3.13 available:
+The Wails shell now has a separate NSIS template smoke path. From `apps/desktop-player`, with Wails v2.17.1 and NSIS 3.13.0 available:
 
     wails build -clean -nsis -installscope user -o PhotoBooth -platform windows/amd64
 
@@ -57,7 +57,7 @@ The prototype output is `build/bin/PhotoBoothNSISPreview-amd64-installer.exe`. I
 **Important limitations:** this is only a direct-binary NSIS prototype to validate per-user scope and HKCU startup mechanics. It does not wrap the immutable versioned release ZIP, package-hash verification, side-by-side activation/rollback or first-install SMB default-off provisioning. It is unsigned, has not been installed or uninstalled on a user profile, and is not approved for booth deployment or redistribution. Keep using the existing PowerShell versioned package scripts for internal lifecycle testing until a bootstrapper is implemented around those scripts and the remaining release gates pass.
 
 
-## Versioned per-user NSIS bootstrapper (internal Preview)
+## Versioned per-user NSIS bootstrapper (unsigned internal Preview)
 
 The end-user installer wrapper is `New-PhotoBoothWindowsInstaller.ps1` plus `PhotoBoothInstaller.nsi`. It embeds the exact versioned Windows release ZIP and adjacent SHA-256 sidecar, then invokes the existing `Install-PhotoBoothWindowsPackage.ps1` and `Uninstall-PhotoBoothWindowsPackage.ps1` lifecycle scripts. The underlying lifecycle remains responsible for package/manifest/binary verification, immutable version folders, active-pointer update, rollback metadata, current-user `HKCU` auto-start ownership and user-data separation.
 

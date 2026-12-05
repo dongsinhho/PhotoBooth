@@ -1,12 +1,12 @@
 # ADR 0034: Production kiosk UI, operator boundary, and installer targets
 
-**Status:** Product and deployment direction accepted. Production UI framework approval and release certification remain gated on target-hardware validation.
+**Status:** Wails v2.17.1 selected as the production desktop UI for Windows 11 x64 and Ubuntu 24.04 LTS x86_64. Production release certification remains gated on target-hardware and installer acceptance.
 **Date:** 2026-11-21
 **Decision owner:** Product owner
 
 ## Context
 
-The repository has a runnable Wails v2.17 Windows Preview candidate and a Linux Wails build/UI smoke from WSL2 Ubuntu 26.04.1. The Go core remains isolated on Go 1.24.8; the Wails module uses its own Go 1.25.0 toolchain. Existing UI work demonstrates feasibility, not a production guest/operator interface.
+The repository now has a shared Wails v2.17.1 desktop application under apps/desktop-player. The Go core remains isolated on Go 1.24.8; the Wails module uses Go 1.26.0 or newer. The app-level Customer/Operator boundary is implemented; native target hardware, resource budgets and production installer certification remain separate acceptance gates.
 
 The Wails Windows Preview 10-minute soak on the 16 GiB ShinPc host recorded a process-tree private-byte peak of approximately 1.29 GiB. This is one host/run and is not a low-RAM certification. No actual 8 GiB Windows or 4 GiB Ubuntu 24.04 production target has been accepted. Native Ubuntu direct-USB camera and Linux printer/runtime acceptance also remain pending.
 
@@ -29,8 +29,8 @@ These RAM figures are product targets, not yet verified minimum specifications. 
 - Keep the Go domain/workflow core shared: session lifecycle, capture orchestration, rendering, local storage, output coordination, configuration/policy and recovery contracts.
 - OS-dependent camera, printer, startup, packaging, window lifecycle and permission handling stay behind platform adapters.
 - Separate UI implementations per OS are explicitly acceptable when they materially improve RAM use, responsiveness or native integration.
-- Keep the existing Wails v2.17 shell as the incumbent prototype and first benchmark candidate; do not approve it unconditionally for both OSes and do not rewrite it prematurely.
-- Benchmark Wails on the actual Windows 8 GiB and Ubuntu 24.04 4 GiB targets. If a platform cannot meet the agreed memory/headroom and interaction gates, evaluate a native UI for that OS while retaining the shared Go core.
+- **Wails v2.17.1 is the selected production UI framework for both Windows and Ubuntu.** Keep one shared Wails frontend and Go application shell; OS-specific camera, startup, packaging and permission behavior remain behind platform adapters. Do not continue treating the app as a UI spike or start a second UI implementation.
+- Benchmark and optimize the selected Wails application on actual Windows 11 / 8 GiB and Ubuntu 24.04 / 4 GiB targets. If a target fails, first profile and optimize the Wails app/runtime and reduce optional workload; changing UI framework requires a new explicit product-owner decision.
 
 For Wails v2, the Linux target uses GTK3 + WebKit2GTK ABI 4.1 and the repository's existing webkit2_41 build path. The v2.17 documentation lists Ubuntu 22.04+ in the ABI 4.1 family. This is dependency/build guidance, not evidence that this application's complete workflow is production-ready on Ubuntu 24.04.
 
@@ -83,8 +83,8 @@ Remote configuration is a desired future use case, but it is not part of the pro
 1. Specify Customer/Operator mode state transitions, credential boundary and guest-visible navigation.
 2. Implement touch-complete Customer Mode, authenticated Operator Mode, protected settings and authenticated Exit-to-desktop.
 3. Implement interactive-user auto-start and fullscreen startup for Windows and Ubuntu; verify app restart always returns to Customer Mode.
-4. Benchmark the Wails candidate on Windows 11 / 8 GiB and native Ubuntu 24.04 / 4 GiB. Measure whole process tree and host headroom during idle preview, Settings, capture/render/output and a sustained kiosk run. Set numeric process/headroom budgets from the measured target baseline before declaring pass.
-5. If the Wails candidate fails either platform's measured target, evaluate an OS-specific native UI for that platform; do not fork the Go domain/workflow core.
+4. Benchmark the selected Wails production application on Windows 11 / 8 GiB and native Ubuntu 24.04 / 4 GiB. Measure whole process tree and host headroom during idle preview, Settings, capture/render/output and a sustained kiosk run. Set numeric process/headroom budgets from the measured target baseline before declaring pass.
+5. Profile and optimize Wails if either platform misses its measured target; reopen the UI framework decision only with explicit product-owner approval.
 6. Build and test a signed Windows installer and Ubuntu .deb: clean install, launch-after-login, offline operation, upgrade, rollback where supported, uninstall/data preservation and recovery from interrupted installation.
 7. Add update notification with operator-approved installation after signed release metadata and the production publisher trust root exist.
 8. Keep physical printer acceptance, native Ubuntu camera acceptance, payment integration and remote operator configuration as separate gates.
@@ -92,7 +92,7 @@ Remote configuration is a desired future use case, but it is not part of the pro
 ## Current status and explicit non-claims
 
 - Product requirements in this ADR are accepted; implementation is not complete merely because this ADR exists.
-- Wails is still a benchmark candidate, not unconditionally approved as the production UI.
+- Wails v2.17.1 is selected as the production UI; target hardware and production installer acceptance remain pending.
 - Windows 8 GiB and Ubuntu 24.04 4 GiB are unvalidated hardware targets.
 - WSL2 Ubuntu 26.04.1 GUI/build evidence is not native Ubuntu 24.04 kiosk, camera, printer or installer acceptance.
 - Windows internal-alpha ZIP tooling and test-certificate signing smokes are not a public production installer or production publisher trust.
@@ -133,3 +133,21 @@ A standard Windows account logon acceptance kit is prepared in Public Documents 
 The user selected operation under a Windows account that belongs to the local Administrators group. The current ShinPc login SHINPC\sinhv meets this account-membership requirement. A separate Standard-account acceptance test is not required and is removed from scope.
 
 The app remains a per-user interactive-session application: auto-start is registered in that operator account's HKCU Run key. This decision does not require the built-in local account named Administrator, a Windows service, or forced UAC elevation of PhotoBooth. Actual sign-out/sign-in observation under the selected account remains a separate acceptance check; no real HKCU Run entry has been enabled by this decision.
+## Production UI selection update (2026-12-06)
+
+The product owner explicitly selected Wails v2.17.1 as the production UI framework for both initial platforms. The former tools/ui-spike/wails-v2 module has been promoted to apps/desktop-player; the root Go core remains a separate Go 1.24.8 module, while the desktop app is pinned to Go 1.26.0. The frontend, session workflow, camera provider selection, operator authentication and frame-package controls remain one shared Wails application.
+
+This is a framework/architecture decision, not a claim that production deployment is already certified. Windows 11 / 8 GiB and native Ubuntu 24.04 / 4 GiB benchmarks, native Linux camera/hotplug, installer lifecycle, signed Windows publisher trust and physical printer acceptance remain separate exit gates. If Wails misses a target, optimize/profile Wails first; changing frameworks requires an explicit new product-owner decision.
+
+
+## Deployment implementation update (2026-12-06)
+
+The Wails production UI selection is implemented as an architecture migration: the former tools/ui-spike/wails-v2 module was promoted to apps/desktop-player, active build/release paths were updated, and Wails was pinned to v2.17.1. The root Go core remains a separate Go 1.24.8 module. Windows and Linux continue to use one shared frontend/application shell with platform-specific camera, startup and packaging adapters.
+
+Linux deployment now has a .deb builder that derives ELF shared-library dependencies from the target build host, installs the executable, desktop launcher, icon and Linux-specific license bundle, and preserves user data. photobooth-autostart enable|disable configures only the current interactive user's XDG autostart entry. The package does not create a root service, configure OS auto-login or replace the desktop shell. Local package smoke and XDG autostart tests passed on WSL Ubuntu 26.04; that host's t64 dependencies are not used for Ubuntu 24.04. The CI package must be built on ubuntu-24.04.
+
+The Windows versioned package/NSIS bootstrapper remains the intended user-facing installer path. Native Windows Wails build, versioned release ZIP creation and third-party-notice install/tamper smoke pass locally. The release ZIP validator accepts legacy 3/4-entry packages and the current 7-entry package with full license notices. NSIS 3.13.0 compilation is added to CI; genuine publisher signing remains pending.
+
+Application-level kiosk behavior defaults to fullscreen Customer Mode; leaving fullscreen/exiting requires authenticated Operator Mode. This does not claim OS-level kiosk lockdown. The initial target assumes the operator logs into an interactive OS account.
+
+Acceptance still pending: native Ubuntu 24.04 GUI/camera/hotplug, Windows 11 / 8 GiB and Ubuntu 24.04 / 4 GiB benchmarks, touchscreen, physical printer, actual installer lifecycle on both OSes, full-day soak and production-trusted publisher signing.
