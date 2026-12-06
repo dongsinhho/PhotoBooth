@@ -130,32 +130,28 @@ root.innerHTML = `
     </div>
     <main>
       <section id="view-idle" class="view view-idle">
-        <div class="hero-copy">
-          <div class="eyebrow accent">YOUR BOOTH. YOUR MOMENT.</div>
-          <h1>Your shots.<br /><span>One little story.</span></h1>
-          <p class="lead">Capture your photos, compose your chosen frame, and save the finished strip on this computer. No cloud upload.</p>
-          <div id="home-settings-warning" class="home-settings-warning hidden" role="alert"></div>
-          <button id="start-session" class="primary-button">Start with webcam <span aria-hidden="true">→</span></button>
-          <button id="start-demo-session" class="idle-secondary-button">Try without a webcam</button>
-          <div class="footnote"><span class="check">✓</span> LOCAL PHOTO STORAGE <span class="divider">·</span> NO CLOUD UPLOAD</div>
-        </div>
-        <div class="hero-art">
-          <div class="art-glow"></div>
-          <div id="idle-camera-placeholder" class="photo-stack">
-            <div class="polaroid p1"><div class="photo-tone tone-one"></div><span>01 / HELLO</span></div>
-            <div class="polaroid p2"><div class="photo-tone tone-two"></div><span>02 / LAUGH</span></div>
-            <div class="polaroid p3"><div class="photo-tone tone-three"></div><span>03 / REMEMBER</span></div>
-          </div>
-          <div id="idle-camera-preview-stage" class="idle-camera-preview-stage hidden">
-            <div class="camera-corner c-tl"></div><div class="camera-corner c-tr"></div>
-            <div class="camera-corner c-bl"></div><div class="camera-corner c-br"></div>
-            <canvas id="idle-camera-preview" role="img" aria-label="Live webcam preview"></canvas>
-            <div class="idle-preview-footer"><span class="live-dot"></span><span id="idle-preview-label">LIVE CAMERA PREVIEW</span><span>LOCAL ONLY</span></div>
+        <div class="idle-preview-wrapper">
+          <div class="idle-camera-preview-stage">
+            <canvas id="idle-camera-preview" role="img" aria-label="Live camera preview"></canvas>
+            <div id="idle-camera-placeholder" class="idle-camera-placeholder">
+              <div class="placeholder-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2"/></svg>
+              </div>
+              <div class="placeholder-text">Camera preview will appear here</div>
+            </div>
+            <div class="idle-preview-overlay">
+              <div class="idle-preview-badge"><span class="live-dot"></span> LIVE CAMERA · LOCAL ONLY</div>
+            </div>
           </div>
           <div id="idle-preview-status" class="idle-preview-status" role="status">CAMERA PREVIEW STARTING…</div>
           <button id="retry-camera-preview" class="idle-secondary-button hidden" type="button">Retry camera preview</button>
           <div id="preview-telemetry" class="preview-telemetry" role="status" aria-live="off">PREVIEW_METRICS state=stopped frames_received=0 frames_decoded=0 acks=0 ack_failed=0 decode_failed=0 fps=0.00 ack_mean_ms=0.00 ack_p50_ms=0.00 ack_p95_ms=0.00 ack_max_ms=0.00</div>
-          <div class="art-caption"><span class="caption-line"></span> SAMPLE LAYOUT <span class="caption-small">ILLUSTRATION</span></div>
+        </div>
+        <div class="idle-actions">
+          <div id="home-settings-warning" class="home-settings-warning hidden" role="alert"></div>
+          <button id="start-session" class="primary-button">Start with webcam <span aria-hidden="true">→</span></button>
+          <button id="start-demo-session" class="secondary-button idle-secondary-button">Demo without webcam</button>
+          <div class="idle-note"><span class="check">✓</span> LOCAL PHOTO STORAGE · NO CLOUD UPLOAD</div>
         </div>
       </section>
       <section id="view-settings" class="view view-settings hidden" aria-labelledby="settings-title">
@@ -354,63 +350,63 @@ root.innerHTML = `
         </div>
       </section>
       <section id="view-capture" class="view view-capture hidden">
-        <div class="capture-head">
-          <div class="eyebrow accent">SESSION IN PROGRESS</div>
-          <h2>Look this way<span class="accent">.</span></h2>
-          <p id="capture-message">Get ready for your first shot.</p>
-        </div>
         <div class="capture-layout">
           <div class="camera-stage">
-            <div class="camera-corner c-tl"></div><div class="camera-corner c-tr"></div>
-            <div class="camera-corner c-bl"></div><div class="camera-corner c-br"></div>
-            <div id="countdown" class="countdown">3</div>
-            <div id="camera-placeholder" class="camera-placeholder"><div class="placeholder-orb"></div><div class="placeholder-label">WAITING FOR FIRST PHOTO</div></div>
             <img id="camera-shot-preview" class="camera-shot-preview hidden" alt="Latest captured photo" />
+            <div id="camera-placeholder" class="camera-placeholder"><div class="placeholder-orb"></div><div class="placeholder-label">WAITING FOR FIRST PHOTO</div></div>
+            <div id="countdown" class="countdown">3</div>
+            <div class="capture-progress" id="capture-progress" aria-hidden="true"></div>
             <div class="stage-footer"><span id="camera-mode-label">WEBCAM</span><span id="shot-counter">SHOT 0 / 3</span><span>LOCAL SESSION</span></div>
           </div>
-          <aside class="capture-side">
-            <div class="eyebrow">YOUR STRIP</div>
-            <div id="shot-list" class="shot-list" aria-label="Capture progress"></div>
-            <button id="cancel-session" class="secondary-button">Cancel session</button>
-          </aside>
+          <div class="capture-top-overlay">
+            <div class="capture-top-left">
+              <div class="eyebrow accent">SESSION IN PROGRESS</div>
+              <div class="capture-top-title">Look this way<span class="accent">.</span></div>
+            </div>
+            <button id="cancel-session" class="secondary-button capture-cancel">Cancel</button>
+          </div>
+          <div class="capture-hint" id="capture-hint" role="status">
+            <p id="capture-message">Get ready for your first shot.</p>
+          </div>
         </div>
       </section>
       <section id="view-failed" class="view view-failed hidden" aria-labelledby="failure-title">
         <div class="failure-card">
           <div class="failure-icon" aria-hidden="true">!</div>
           <div class="eyebrow warning">SESSION PAUSED · CAMERA UNAVAILABLE</div>
-          <h2 id="failure-title">We lost the camera.</h2>
+          <h2 id="failure-title">Camera connection lost</h2>
           <p id="failure-message" class="failure-message">Reconnect the camera before continuing. Your completed shots are kept for this session.</p>
           <div class="recovery-progress">
-            <div><span>SESSION</span><strong id="failed-session-id">—</strong></div>
-            <div><span>COMPLETED SHOTS</span><strong id="failed-shot-count">0 / 3</strong></div>
+            <div><span>Completed</span><strong id="failed-shot-count">0 / 3</strong></div>
+            <div><span>Status</span><strong id="session-state">PAUSED</strong></div>
           </div>
           <div class="recovery-actions">
-            <button id="continue-session" class="primary-button">Camera is reconnected · Continue <span aria-hidden="true">→</span></button>
+            <button id="continue-session" class="primary-button">Continue after reconnecting <span aria-hidden="true">→</span></button>
             <button id="restart-session" class="secondary-button">Start a fresh session</button>
             <button id="exit-failed-session" class="text-button">Return to start screen</button>
           </div>
-          <p class="prototype-note">Reconnect the webcam, then continue to capture only the remaining shots. Photos already captured are kept in this session.</p>
         </div>
       </section>
       <section id="view-result" class="view view-result hidden">
-        <div class="result-copy">
-          <div id="result-eyebrow" class="eyebrow accent">THAT'S A WRAP</div>
-          <h2>Made to <span>remember.</span></h2>
-          <p id="result-message">Your photo strip has been saved locally.</p>
-          <div class="result-metrics"><div><small>PHOTOS</small><strong id="result-photo-count">03</strong></div><div><small>OUTPUT</small><strong id="result-output-types">LOCAL FILE</strong></div><div><small>STATUS</small><strong id="session-state">COMPLETED</strong></div></div>
-          <p id="result-output-path" class="output-path"></p>
-          <div class="result-actions">
-            <button id="retry-output" class="secondary-button hidden" type="button">Retry local save</button>
-            <button id="open-output-folder" class="secondary-button">Show saved photo</button>
-            <button id="new-session" class="primary-button">Take another set <span aria-hidden="true">↻</span></button>
+        <div class="result-preview">
+          <div class="result-strip-frame">
+            <img id="final-photo" class="final-photo hidden" alt="Your finished photo strip" />
+            <div id="final-photo-placeholder" class="final-photo-placeholder"><div class="placeholder-text">Preparing your strip…</div></div>
           </div>
         </div>
-        <div class="result-preview">
-          <div class="preview-header"><span>PHOTOBOOTH</span><span>FINAL STRIP</span></div>
-          <img id="final-photo" class="final-photo hidden" alt="Your finished photo strip" />
-          <div id="final-photo-placeholder" class="final-photo-placeholder"><div class="result-photo tone-one"></div><div class="result-photo tone-two"></div><div class="result-photo tone-three"></div></div>
-          <div id="preview-footer" class="preview-footer">THREE MOMENTS · KEEP THIS MEMORY</div>
+        <div class="result-copy">
+          <div id="result-eyebrow" class="eyebrow accent">THAT'S A WRAP</div>
+          <h2>Your photo is <span>ready.</span></h2>
+          <p id="result-message">Your photo strip has been saved locally.</p>
+          <div id="result-saved-badge" class="result-saved-badge">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+            <span id="result-output-path">Saved on this booth</span>
+          </div>
+          <p id="retry-error" class="settings-warning hidden" role="alert"></p>
+          <div class="result-actions">
+            <button id="retry-save" class="secondary-button hidden" type="button">Retry local save</button>
+            <button id="new-session" class="primary-button">Done <span aria-hidden="true">→</span></button>
+          </div>
         </div>
       </section>
     </main>
@@ -536,7 +532,6 @@ function updateCameraPreviewStatus(status) {
   refreshPreviewTelemetry();
   const label = byId('idle-preview-status');
   const retry = byId('retry-camera-preview');
-  const stage = byId('idle-camera-preview-stage');
   const placeholder = byId('idle-camera-placeholder');
   const image = byId('idle-camera-preview');
   if (status.state === 'ready') {
@@ -544,20 +539,19 @@ function updateCameraPreviewStatus(status) {
     label.classList.add('hidden');
     retry.classList.add('hidden');
     if (image.dataset.frameReady === 'true') {
-      stage.classList.remove('hidden');
       placeholder.classList.add('hidden');
     }
     return;
   }
-  stage.classList.add('hidden');
   placeholder.classList.remove('hidden');
   image.width = 0;
   image.height = 0;
   image.dataset.frameReady = 'false';
   label.classList.remove('hidden');
-  label.textContent = status.state === 'starting' ? 'CONNECTING TO WEBCAM…'
-    : status.state === 'reconnecting' ? 'RECONNECTING WEBCAM…'
-    : status.message || (status.state === 'stopping' ? 'RELEASING WEBCAM…' : 'WEBCAM PREVIEW UNAVAILABLE');
+  label.textContent = status.state === 'starting' ? 'Connecting to camera…'
+    : status.state === 'reconnecting' ? 'Reconnecting camera…'
+    : status.state === 'disabled' ? 'Camera preview is disabled for this run.'
+    : status.message || (status.state === 'stopping' ? 'Releasing camera…' : 'Camera preview unavailable.');
   retry.classList.toggle('hidden', !['unavailable', 'stalled'].includes(status.state));
 }
 
@@ -626,7 +620,6 @@ function updateCameraPreviewFrame(frame) {
       placeholder.classList.add('hidden');
       byId('idle-preview-status').classList.add('hidden');
       byId('retry-camera-preview').classList.add('hidden');
-      byId('idle-preview-label').textContent = 'LIVE CAMERA PREVIEW · 5 FPS MAX';
 
       appState.preview.framesDecoded += 1;
       pushMetricSample(appState.preview.decodeLatencySamples, performance.now() - receivedAt);
@@ -696,25 +689,24 @@ async function runBridgeBenchmark() {
   return { count, mean, p50, p95, startupMS };
 }
 
-function resetShotList(captured = 0, previews = [], total = appState.settings?.shot_count || appState.session?.total || 3) {
+function renderProgressDots(captured = 0, previews = [], total = appState.settings?.shot_count || appState.session?.total || 3) {
   const count = Math.max(1, Math.min(12, Number(total) || 3));
-  const labels = ['First moment', 'Second moment', 'Third moment'];
-  const tones = ['tone-one', 'tone-two', 'tone-three'];
-  byId('shot-list').innerHTML = Array.from({ length: count }, (_, index) => {
+  const container = byId('capture-progress');
+  if (!container) return;
+  container.innerHTML = Array.from({ length: count }, (_, index) => {
     const n = index + 1;
-    const number = String(n).padStart(2, '0');
-    const label = labels[index] || `Moment ${number}`;
-    return `<div class="shot-row"><span class="shot-index">${number}</span><div class="shot-thumb ${tones[index % tones.length]}"></div><div class="shot-copy"><strong>${label}</strong><small id="shot-state-${n}">${n <= captured ? 'Captured' : 'Waiting'}</small></div><span id="shot-check-${n}" class="shot-check ${n <= captured ? 'done' : ''}">${n <= captured ? '✓' : '—'}</span></div>`;
+    const state = n <= captured ? 'done' : n === captured + 1 ? 'active' : '';
+    return `<div class="progress-dot ${state}" id="shot-dot-${n}" aria-label="Shot ${n} of ${count}" aria-pressed="${state !== ''}"></div>`;
   }).join('');
   for (let n = 1; n <= count; n++) {
-    const thumb = document.querySelector(`.shot-row:nth-child(${n}) .shot-thumb`);
-    if (thumb) {
-      thumb.style.backgroundImage = previews[n - 1] ? `url("${previews[n - 1]}")` : '';
-      thumb.classList.toggle('has-photo', Boolean(previews[n - 1]));
+    const dot = byId(`shot-dot-${n}`);
+    if (dot && previews[n - 1]) {
+      dot.classList.add('has-photo');
+      dot.style.backgroundImage = `url("${previews[n - 1]}")`;
     }
   }
-  byId('shot-counter').textContent = `SHOT ${captured} / ${count}`;
-  byId('preview-footer').textContent = `${count} MOMENT${count === 1 ? '' : 'S'} · KEEP THIS MEMORY`;
+  const counter = byId('shot-counter');
+  if (counter) counter.textContent = `Shot ${captured} / ${count}`;
 }
 
 function updatePhotoSession(session) {
@@ -722,11 +714,19 @@ function updatePhotoSession(session) {
   appState.session = session;
   const captured = session.captured || 0;
   const previews = session.capture_previews || [];
-  resetShotList(captured, previews, session.total || appState.settings?.shot_count || 3);
+  const totalCount = session.total || appState.settings?.shot_count || 3;
+  renderProgressDots(captured, previews, totalCount);
   byId('camera-mode-label').textContent = session.demo_mode ? 'DEMO CAMERA' : 'WEBCAM';
   byId('capture-message').textContent = session.message || 'Preparing session…';
-  byId('countdown').classList.remove('countdown-done');
-  byId('countdown').textContent = session.countdown_seconds > 0 ? String(session.countdown_seconds) : (session.state === 'capturing' ? '•' : '—');
+  const countdownEl = byId('countdown');
+  countdownEl.classList.remove('countdown-done');
+  const seconds = Number(session.countdown_seconds) || 0;
+  if (seconds > 0) {
+    countdownEl.textContent = String(Math.ceil(seconds));
+    countdownEl.classList.remove('countdown-hidden');
+  } else {
+    countdownEl.classList.add('countdown-hidden');
+  }
 
   const latestPreview = captured > 0 ? previews[captured - 1] : '';
   byId('camera-shot-preview').classList.toggle('hidden', !latestPreview);
@@ -737,22 +737,23 @@ function updatePhotoSession(session) {
 
   if (session.state === 'completed' || session.state === 'partial_success' || outputNeedsRetry) {
     const retrying = Boolean(session.output_retrying);
-    byId('result-eyebrow').textContent = outputNeedsRetry ? 'LOCAL OUTPUT NEEDS RECOVERY' : "THAT'S A WRAP";
-    byId('session-state').textContent = retrying ? 'SAVING' : (outputNeedsRetry ? 'SAVE FAILED' : session.state.replace('_', ' ').toUpperCase());
-    byId('new-session').disabled = retrying;
-    byId('result-photo-count').textContent = String(captured).padStart(2, '0');
-    byId('result-output-types').textContent = 'LOCAL FILE';
+    const saved = Boolean(session.output_saved);
+    byId('result-eyebrow').textContent = saved ? "THAT'S A WRAP" : 'ALMOST THERE';
     byId('result-message').textContent = session.message || 'Your photo strip is ready.';
-    byId('result-output-path').textContent = session.output_saved
-      ? 'Your photo has been saved on this booth.'
-      : (outputNeedsRetry
-        ? 'Your photo is ready, but the local save needs to be retried.'
-        : 'The photo was prepared, but saving needs operator attention.');
-    byId('retry-output').classList.toggle('hidden', !outputNeedsRetry);
-    byId('retry-output').disabled = retrying;
-    byId('retry-output').textContent = retrying ? 'Saving local photo?' : 'Retry local save';
-    byId('open-output-folder').classList.add('hidden');
-    byId('open-output-folder').disabled = true;
+    const badge = byId('result-saved-badge');
+    const pathText = byId('result-output-path');
+    if (saved) {
+      pathText.textContent = 'Saved on this booth';
+    } else if (outputNeedsRetry) {
+      pathText.textContent = 'Saved locally, but the photo needs a retry.';
+    } else {
+      pathText.textContent = 'Saved locally.';
+    }
+    if (badge) badge.classList.remove('hidden');
+    byId('retry-save').classList.toggle('hidden', !outputNeedsRetry);
+    byId('retry-save').disabled = retrying;
+    byId('retry-save').textContent = retrying ? 'Saving…' : 'Retry local save';
+    byId('new-session').disabled = retrying;
     byId('final-photo').classList.toggle('hidden', !session.preview_data_url);
     byId('final-photo-placeholder').classList.toggle('hidden', Boolean(session.preview_data_url));
     if (session.preview_data_url) byId('final-photo').src = session.preview_data_url;
@@ -760,14 +761,13 @@ function updatePhotoSession(session) {
     return;
   }
 
-  byId('retry-output').classList.add('hidden');
+  byId('retry-save').classList.add('hidden');
   byId('new-session').disabled = false;
   if (session.state === 'failed' || session.state === 'timed_out') {
     byId('failure-message').textContent = session.message || 'The session failed. Please ask the booth operator for help.';
-    byId('failed-session-id').textContent = session.token || '—';
-    byId('failed-shot-count').textContent = `${captured} / ${session.total || 3}`;
-    byId('continue-session').disabled = captured >= (session.total || 3);
-    byId('continue-session').textContent = captured > 0 ? 'Reconnect and continue remaining shots →' : 'Retry camera connection →';
+    byId('failed-shot-count').textContent = `${captured} / ${totalCount}`;
+    byId('continue-session').disabled = captured >= totalCount;
+    byId('continue-session').textContent = captured > 0 ? 'Continue after reconnecting' : 'Retry camera connection';
     byId('restart-session').textContent = 'Start a fresh session';
     showView('failed');
     return;
@@ -2047,10 +2047,10 @@ async function openOutputFolder() {
 }
 
 async function retryPhotoOutput() {
-  if (!appState.session?.token || byId('retry-output').disabled) return;
-  const button = byId('retry-output');
+  if (!appState.session?.token || byId('retry-save').disabled) return;
+  const button = byId('retry-save');
   button.disabled = true;
-  button.textContent = 'Saving local photo…';
+  button.textContent = 'Saving…';
   try {
     updatePhotoSession(await RetryPhotoOutput(appState.session.token));
     showToast('The final photo was saved locally.');
@@ -2068,8 +2068,7 @@ byId('cancel-session').addEventListener('click', cancelPhotoSession);
 byId('continue-session').addEventListener('click', continuePhotoSession);
 byId('restart-session').addEventListener('click', restartPhotoSession);
 byId('exit-failed-session').addEventListener('click', dismissPhotoSession);
-byId('open-output-folder').addEventListener('click', openOutputFolder);
-byId('retry-output').addEventListener('click', retryPhotoOutput);
+byId('retry-save').addEventListener('click', retryPhotoOutput);
 byId('new-session').addEventListener('click', dismissPhotoSession);
 byId('operator-entry-gesture').addEventListener('click', handleOperatorEntryGesture);
 byId('operator-auth-cancel').addEventListener('click', closeOperatorLogin);
