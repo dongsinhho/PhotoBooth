@@ -130,6 +130,11 @@ if (Test-Path -LiteralPath $installerPath) {
     throw "Refusing to overwrite an existing installer: $installerPath"
 }
 
+$installerIcon = Join-Path $repoRoot 'apps\desktop-player\build\windows\icon.ico'
+if (!(Test-Path -LiteralPath $installerIcon -PathType Leaf)) {
+    throw "NSIS installer icon is missing: $installerIcon"
+}
+
 $nsisSource = Join-Path $PSScriptRoot 'PhotoBoothInstaller.nsi'
 $defines = @(
     "/DPHOTOBOOTH_PACKAGE_FILE=$PackagePath",
