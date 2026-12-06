@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: linux-build-\${{ github.ref }}
+  group: linux-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -109,7 +109,7 @@ jobs:
           EOF
 
           ./tools/release/linux/build-photobooth-deb.sh \
-            --version "0.1.0-preview-\${GITHUB_RUN_NUMBER}" \
+            --version "0.1.0-preview-${GITHUB_RUN_NUMBER}" \
             --binary "$binary" \
             --output-dir "$RUNNER_TEMP/PhotoBooth-linux-amd64"
           ./tools/release/linux/test-photobooth-deb.sh
@@ -123,9 +123,9 @@ jobs:
         with:
           name: PhotoBooth-linux-amd64-ubuntu-24.04
           path: |
-            \${{ runner.temp }}/PhotoBooth-linux-amd64/*.deb
-            \${{ runner.temp }}/PhotoBooth-linux-amd64/*.deb.sha256
-            \${{ runner.temp }}/PhotoBooth-linux-amd64.tar.gz
-            \${{ runner.temp }}/PhotoBooth-linux-amd64.tar.gz.sha256
+            ${{ runner.temp }}/PhotoBooth-linux-amd64/*.deb
+            ${{ runner.temp }}/PhotoBooth-linux-amd64/*.deb.sha256
+            ${{ runner.temp }}/PhotoBooth-linux-amd64.tar.gz
+            ${{ runner.temp }}/PhotoBooth-linux-amd64.tar.gz.sha256
           if-no-files-found: error
           retention-days: 14
