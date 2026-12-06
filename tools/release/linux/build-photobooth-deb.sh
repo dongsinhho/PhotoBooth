@@ -99,7 +99,8 @@ chmod 0755 "$package_root/DEBIAN/postinst" "$package_root/DEBIAN/postrm"
 deb="$output_dir/photobooth_"$version"_"$arch".deb"
 [[ ! -e "$deb" ]] || { echo "Refusing to overwrite $deb" >&2; exit 1; }
 dpkg-deb --root-owner-group --build "$package_root" "$deb"
-sha256sum "$deb" > "$deb.sha256"
+# Keep the sidecar relocatable: consumers verify it from the downloaded package directory.
+(cd "$output_dir" && sha256sum "$(basename "$deb")" > "$(basename "$deb").sha256")
 echo "DEB_PATH=$deb"
 echo "DEB_SHA256=$(sha256sum "$deb" | awk '{print $1}')"
 echo "DEB_DEPENDS=$depends"
