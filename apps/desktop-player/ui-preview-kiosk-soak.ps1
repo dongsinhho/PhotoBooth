@@ -613,7 +613,7 @@ try {
     $existingApps = @(Get-CimInstance Win32_Process | Where-Object {
         $_.Name -in @('PhotoBooth.exe', 'wails-v2.exe') -and
         $_.ExecutablePath -and
-        $_.ExecutablePath -like '*PhotoBooth*tools\ui-spike\wails-v2\build\bin*'
+        $_.ExecutablePath -like '*PhotoBooth*apps\desktop-player\build\bin*'
     })
     if ($existingApps.Count -gt 0) {
         $details = ($existingApps | ForEach-Object { "PID=$($_.ProcessId) EXE=$($_.ExecutablePath)" }) -join '; '

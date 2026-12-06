@@ -156,7 +156,7 @@ The integrated recovery test now uses a longer, bounded recovery window so it ca
 Run this on the connected Windows B525 machine with the intended scene kept still for the full batch:
 
 ~~~powershell
-Set-Location .\tools\ui-spike\wails-v2
+Set-Location .\apps\desktop-player
 .\ui-camera-quality-smoke.ps1 -Sessions 3
 ~~~
 

@@ -202,7 +202,7 @@ Report: `%TEMP%\photobooth-usb-hotplug-smoke-0b988aaca6fb4c65acd9633f4ee5e849.js
 
 ### Real Wails capture cadence
 
-Added `tools/ui-spike/wails-v2/ui-camera-quality-smoke.ps1`. It launches the built Wails app with a disposable profile, uses the real B525/Media Foundation provider, captures three real UI sessions at the default `3s` countdown and `1s` interval, validates that each session produced 3 captures/render/output, then measures the capture JPEGs. Images/profile are deleted; only the metrics JSON remains.
+Added `apps/desktop-player/ui-camera-quality-smoke.ps1`. It launches the built Wails app with a disposable profile, uses the real B525/Media Foundation provider, captures three real UI sessions at the default `3s` countdown and `1s` interval, validates that each session produced 3 captures/render/output, then measures the capture JPEGs. Images/profile are deleted; only the metrics JSON remains.
 
 Three Wails UI sessions completed (9/9 JPEGs at 1280x720), rendered and saved locally. First-shot luminance drop against the median of shots 2/3 was 0.000%, 0.000% and 0.660%. Session mean luminance was 129.282, 130.572 and 130.334 (0-255 grayscale). All sessions passed the existing gross-darkness and relative-consistency diagnostic gate. Report: `%TEMP%\photobooth-wails-quality-7a8bef8468e04c7691e3da93e39a6cf6.json`.
 
@@ -244,7 +244,7 @@ Additional unit tests verify that cancellation while native startup is in progre
 
 ## Ten-minute Wails idle-preview / kiosk soak (2026-11-01)
 
-The reusable harness `tools/ui-spike/wails-v2/ui-preview-kiosk-soak.ps1` now exercises the long-lived UI rather than only the headless Go runner. It runs the real Windows Media Foundation B525 idle preview in fullscreen kiosk mode, samples CPU and working-set/private-byte values for PhotoBooth.exe and its WebView2 process tree every 2 seconds, checks preview progress/ACK timeouts/decode failures, and repeats the Settings stop/resume and fullscreen/windowed lifecycle. It uses an isolated temporary profile and no photo session.
+The reusable harness `apps/desktop-player/ui-preview-kiosk-soak.ps1` now exercises the long-lived UI rather than only the headless Go runner. It runs the real Windows Media Foundation B525 idle preview in fullscreen kiosk mode, samples CPU and working-set/private-byte values for PhotoBooth.exe and its WebView2 process tree every 2 seconds, checks preview progress/ACK timeouts/decode failures, and repeats the Settings stop/resume and fullscreen/windowed lifecycle. It uses an isolated temporary profile and no photo session.
 
 **Result:** PASS on ShinPc / Windows 11 / Logitech B525. Duration 10.26 minutes, 195 samples, 2,825 effective ACKs, five Settings cycles and five display-mode cycles. Mean/min preview FPS 4.71 / 4.07. No ACK timeout or decode failure. CPU tree mean/peak 15.28% / 25% of one logical core. PhotoBooth.exe private bytes stayed around 29 MB (peak 31.12 MB); WebView2 private bytes peaked at 1,418 MB and ended at 1,315 MB. WebView2 allocation rose during startup and then fluctuated around 1.3–1.45 GB for the rest of this single run. That is not evidence of an unbounded leak within the measured window, but it remains a significant memory footprint for low-cost PCs. The test's 3,072 MB process-tree private-bytes safety stop was not reached.
 
@@ -277,7 +277,7 @@ The result remains a 10-minute single-host test. Full-day/overnight, low-RAM tar
 
 ## Wails current-scene capture-quality rerun (2026-11-01)
 
-Harness: `tools/ui-spike/wails-v2/ui-camera-quality-smoke.ps1`. Real Logitech B525 / Windows Media Foundation through the Wails UI. Three normal sessions, each with three captures, 3-second countdown and 1-second interval. Camera aim, scene and lighting were kept unchanged during the batch as instructed by the harness. The script verified each session produced 3 captures, `rendered.jpg` and local `photo.jpg`, then ran the existing quality validator.
+Harness: `apps/desktop-player/ui-camera-quality-smoke.ps1`. Real Logitech B525 / Windows Media Foundation through the Wails UI. Three normal sessions, each with three captures, 3-second countdown and 1-second interval. Camera aim, scene and lighting were kept unchanged during the batch as instructed by the harness. The script verified each session produced 3 captures, `rendered.jpg` and local `photo.jpg`, then ran the existing quality validator.
 
 **Result: PASS**
 - 3/3 sessions completed; 9/9 captures were 1280x720.
@@ -301,7 +301,7 @@ Windows reports only Microsoft Print to PDF and two Microsoft OneNote virtual qu
 
 ## Wails current-scene quality batch (2026-11-05)
 
-Harness: tools/ui-spike/wails-v2/ui-camera-quality-smoke.ps1, using the current PhotoBooth.exe and real Logitech B525 / Windows Media Foundation through the Wails UI. Three sessions of three captures each were completed with the existing 3-second countdown and 1-second interval. The harness used an isolated temporary profile and retained its data root only because -KeepArtifacts was supplied.
+Harness: apps/desktop-player/ui-camera-quality-smoke.ps1, using the current PhotoBooth.exe and real Logitech B525 / Windows Media Foundation through the Wails UI. Three sessions of three captures each were completed with the existing 3-second countdown and 1-second interval. The harness used an isolated temporary profile and retained its data root only because -KeepArtifacts was supplied.
 
 **Capture workflow: PASS; image-quality gate: FAIL**
 - 3/3 sessions completed; 9/9 captures were 1280x720.
@@ -319,7 +319,7 @@ Retained artifacts root: %TEMP%\photobooth-wails-quality-cb632a1a1cd94153b78e20c
 
 ## Wails real-camera image-quality retest after atomic capture staging (2026-11-07)
 
-Harness: `tools/ui-spike/wails-v2/ui-camera-quality-smoke.ps1 -Sessions 3 -KeepArtifacts`. Real Logitech B525 / Windows Media Foundation through the rebuilt Wails Preview. Each session used the normal 3-shot cadence (3-second countdown, 1-second interval) and the provider's existing one-second warm-up. Three sessions completed in one run; camera identity was checked before start and no competing camera client was present.
+Harness: `apps/desktop-player/ui-camera-quality-smoke.ps1 -Sessions 3 -KeepArtifacts`. Real Logitech B525 / Windows Media Foundation through the rebuilt Wails Preview. Each session used the normal 3-shot cadence (3-second countdown, 1-second interval) and the provider's existing one-second warm-up. Three sessions completed in one run; camera identity was checked before start and no competing camera client was present.
 
 **Image Quality Gate: PASS (current B525 capture pipeline).** This gate checks that produced photos are decodable at the configured dimensions, are not grossly dark, have no material first-shot exposure drop, and complete capture/render/local-save. All defined checks passed in this batch. Portrait-specific lighting/framing/skin-tone evaluation is a separate optional extension and is not a blocker for this image-quality gate.
 

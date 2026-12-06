@@ -1,16 +1,17 @@
 # PhotoBooth
 
-PhotoBooth is planned cross-platform photobooth software that combines reliable on-site photo capture with configurable themes/frames and optional online content services.
+PhotoBooth is free, open-source photobooth software for booth operators. It combines on-site photo capture, configurable frames, local output and optional online content services.
 
-Status: A Windows MVP UI candidate is runnable for local evaluation; production release and broad hardware support remain unvalidated. Start with [the Windows Quickstart](docs/QUICKSTART_WINDOWS.md); issue/compatibility reports and read-only environment inspection are documented below. The experimental Go Windows Media Foundation provider passed 100 consecutive B525 sessions in one process after native resource-lifecycle cleanup (300/300 captures, 500/500 JPEGs verified); sampled working-set/private bytes did not rise across the run. The bounded recovery wrapper passed a physical USB unplug/replug test, recovering the same in-flight capture in 23.906 seconds without restarting the process. The Wails prototype has passed real capture-render-save and a two-trial UI automation suite covering same-session Continue and fresh-session restart after forced camera contention; four sessions completed in one app process and test artifacts were removed. The night-time image-quality batch measured mean luminance 2.52-2.54/255 and failed the gross-darkness gate. A 2026-10-29 morning retest passed the coarse darkness/first-shot-consistency gate across 9/9 captures, with first-shot drops <=0.122%; the inspected scene still lacked representative booth/portrait lighting, so final photo quality is not certified. A 2026-10-29 persistent same-process endurance run passed 1,000 sessions (3,000 captures, 1,000 renders, 1,000 local outputs; 5,000/5,000 JPEGs verified), with zero failed sessions and one Go goroutine after GC throughout. Working Set/Private Bytes peaked at 41.93/42.52 MB; first-vs-last decile averages rose by 2.90/3.20 MB, so repeat on target booth hardware before making a broad no-leak claim. Representative lighting/framing, physical USB unplug during capture, actual driver-native-read cancellation, printer adapter, backend and marketplace remain open. The long run was headless; it does not certify the Wails kiosk. Windows worker-level cancellation/deadline simulation and bounded Close-retry regression tests now pass.
+Status: Wails v2.17.1 is selected as the production desktop UI for Windows 11 x64 and Ubuntu 24.04 LTS amd64. The Wails application has been promoted to apps/desktop-player. Windows unsigned NSIS Preview and Ubuntu .deb package pipelines are implemented; CI artifact verification and native target-hardware, low-RAM and signed-production release acceptance remain pending. Start with [the Windows Quickstart](docs/QUICKSTART_WINDOWS.md); issue/compatibility reports and read-only environment inspection are documented below. The experimental Go Windows Media Foundation provider passed 100 consecutive B525 sessions in one process after native resource-lifecycle cleanup (300/300 captures, 500/500 JPEGs verified); sampled working-set/private bytes did not rise across the run. The bounded recovery wrapper passed a physical USB unplug/replug test, recovering the same in-flight capture in 23.906 seconds without restarting the process. The Wails prototype has passed real capture-render-save and a two-trial UI automation suite covering same-session Continue and fresh-session restart after forced camera contention; four sessions completed in one app process and test artifacts were removed. The night-time image-quality batch measured mean luminance 2.52-2.54/255 and failed the gross-darkness gate. A 2026-10-29 morning retest passed the coarse darkness/first-shot-consistency gate across 9/9 captures, with first-shot drops <=0.122%; the inspected scene still lacked representative booth/portrait lighting, so final photo quality is not certified. A 2026-10-29 persistent same-process endurance run passed 1,000 sessions (3,000 captures, 1,000 renders, 1,000 local outputs; 5,000/5,000 JPEGs verified), with zero failed sessions and one Go goroutine after GC throughout. Working Set/Private Bytes peaked at 41.93/42.52 MB; first-vs-last decile averages rose by 2.90/3.20 MB, so repeat on target booth hardware before making a broad no-leak claim. Representative lighting/framing, physical USB unplug during capture, actual driver-native-read cancellation, printer adapter, backend and marketplace remain open. The long run was headless; it does not certify the Wails kiosk. Windows worker-level cancellation/deadline simulation and bounded Close-retry regression tests now pass.
 
 ## Current engineering handoff
 
-The latest implementation state, verified test results, environment constraints and next acceptance gates are tracked in [HANDOFF_2026-11-19.md](HANDOFF_2026-11-19.md). It supersedes the earlier handoffs for current status.
+The latest implementation state, verified test results, environment constraints and next acceptance gates are tracked in [HANDOFF_2026-12-06-wails-production-deployment.md](HANDOFF_2026-12-06-wails-production-deployment.md).
 
 ## Self-service setup and support
 
-- [Windows development quickstart](docs/QUICKSTART_WINDOWS.md) — verified synthetic path first, optional experimental B525 capture second.
+- [Windows development quickstart](docs/QUICKSTART_WINDOWS.md) — synthetic path, optional B525 capture and Wails Operator Mode.
+- [Ubuntu 24.04 production quickstart](docs/QUICKSTART_LINUX.md) — .deb install, per-user autostart, data preservation and kiosk boundary.
 - [Windows troubleshooting](docs/troubleshooting/WINDOWS_TROUBLESHOOTING.md) — camera busy/disconnect, image quality, frame mismatch, output and Wails profile issues.
 - [Read-only environment inspection](tools/self-service/README.md) — checks Go, config/frame, local storage paths and optional Windows PnP camera names without opening the camera or modifying files.
 - [Stage 2 network-exposure audit runbook](docs/knowledge-base/NETWORK_EXPOSURE_AUDIT_RUNBOOK.md) — elevated Windows audit and trusted second-device SMB checks; read-only and does not open guest photos.
@@ -20,7 +21,7 @@ The latest implementation state, verified test results, environment constraints 
 
 ## Runnable local development workflow
 
-### Windows desktop UI candidate
+### Wails desktop application
 
 From the repository root, run:
 
@@ -28,9 +29,9 @@ From the repository root, run:
 .\run-photobooth.ps1
 ```
 
-This builds the Vite frontend and isolated Wails Windows app, then starts `tools/ui-spike/wails-v2/build/bin/PhotoBooth.exe`. The app opens on the Idle screen; with the reference B525 connected, the local live preview appears there. Preview intentionally stops while a capture session or Settings is active, and resumes when the player returns to Idle.
+This builds the Vite frontend and Wails Windows app, then starts `apps/desktop-player/build/bin/PhotoBooth.exe`. The app opens on the Idle screen; with the reference B525 connected, the local live preview appears there. Preview intentionally stops while a capture session or Settings is active, and resumes when the player returns to Idle.
 
-Requirements: Windows 10/11 with WebView2 Runtime, Node.js/npm, Go with automatic toolchain selection enabled, and Wails CLI v2.17.0. The nested module selects Go 1.25.0 without changing the root core's Go 1.24.8 baseline.
+Requirements: Windows 11 x64 with WebView2 Runtime, Node.js/npm, Go automatic toolchain selection, and Wails CLI v2.17.1. The desktop module requires Go 1.26.0 or newer without changing the root core's Go 1.24.8 baseline.
 
 Useful variants:
 
@@ -38,12 +39,12 @@ Useful variants:
 .\run-photobooth.ps1 -NoLaunch # build only
 .\run-photobooth.ps1 -SkipBuild # launch the latest already-built candidate
 .\run-photobooth.ps1 -Dev # Wails development mode
-.\run-photobooth.ps1 -Kiosk # launch fullscreen kiosk mode
+.\run-photobooth.ps1 -Windowed # explicit diagnostic windowed mode
 ```
 
-Kiosk mode is opt-in. It starts fullscreen, **Esc** exits fullscreen without closing PhotoBooth, and **F11** toggles fullscreen at any time. The on-screen hint remains visible while kiosk mode is active. The default launch remains a normal resizable window.
+Customer Mode starts fullscreen by default on every normal launch. Guests cannot use Escape/F11 to leave kiosk mode; leaving fullscreen or exiting the application requires authenticated Operator Mode. Windowed mode is an explicit development/diagnostic opt-out. This is application-level fullscreen kiosk behavior, not OS shell lockdown or Assigned Access.
 
-The launcher refuses to start a second instance and never terminates an existing window. Close an older `PhotoBooth Kiosk UI Spike` window, then run `.\run-photobooth.ps1 -SkipBuild` to open the newly built `PhotoBooth · Windows Preview` window. This is the current Windows MVP UI candidate for evaluation, not a production-certified release or a Linux compatibility claim. See [ADR 0021](docs/adr/0021-windows-mvp-ui-candidate.md).
+The launcher refuses to start a second instance and never terminates an existing window. If PhotoBooth is already running, close it through authenticated Operator Mode before rebuilding. Wails is the selected production UI framework; production certification still depends on Windows 11 / 8 GiB and native Ubuntu 24.04 / 4 GiB acceptance, installer lifecycle, publisher signing and physical peripheral tests. See [ADR 0034](docs/adr/0034-production-kiosk-ui-and-installer-targets.md).
 
 Synthetic-camera CLI demo (does not open a physical camera):
 
@@ -116,7 +117,7 @@ The output stage uses an independent-target coordinator. The local-storage targe
 
 ## Performance and UI experiments
 
-The frame renderer (frame JSON schema v1) now uses adaptive downscaling: on the same textured three-photo fixture, Catmull-Rom-only measured 171.7 ms/render and 73.1 MB allocated/op, while the adaptive path measured 102.3 ms/render and 17.3 MB allocated/op. See docs/knowledge-base/RENDERING_PERFORMANCE.md for commands and limitations. The Wails v2 Windows UI candidate lives under `tools/ui-spike/wails-v2` in its own Go 1.25.0 module; the root/core toolchain remains Go 1.24.8. Build and launch it from the repository root with `./run-photobooth.ps1`. It connects the home/idle screen to a local live B525 preview, stops and closes the camera before capture or Settings, and restarts preview on return to idle. A physical B525 preview → three-shot capture/render/local-save → preview-return UI smoke passed once on Windows 11; it is not a full-day kiosk soak or production UI approval. The camera workflow also uses a one-second stream warm-up, bounded recovery and local output. Current image-quality checks pass only a coarse darkness/first-shot-consistency gate; the inspected scene was not a representative booth portrait. Use `tools/camera-poc/controlled-image-quality.ps1` with intended booth lighting/framing before claiming photo quality. Physical printer support, Linux runtime/hardware, full-screen kiosk behavior and production installer/update remain unimplemented.
+The frame renderer (frame JSON schema v1) now uses adaptive downscaling: on the same textured three-photo fixture, Catmull-Rom-only measured 171.7 ms/render and 73.1 MB allocated/op, while the adaptive path measured 102.3 ms/render and 17.3 MB allocated/op. See docs/knowledge-base/RENDERING_PERFORMANCE.md for commands and limitations. The Wails v2 production desktop application lives under `apps/desktop-player` in its own Go 1.26.0 module; the root/core toolchain remains Go 1.24.8. Build and launch it from the repository root with `./run-photobooth.ps1`. It connects the home/idle screen to a local live B525 preview, stops and closes the camera before capture or Settings, and restarts preview on return to idle. A physical B525 preview → three-shot capture/render/local-save → preview-return UI smoke passed once on Windows 11; it is not a full-day kiosk soak or production deployment acceptance. The camera workflow also uses a one-second stream warm-up, bounded recovery and local output. Current image-quality checks pass only a coarse darkness/first-shot-consistency gate; the inspected scene was not a representative booth portrait. Use `tools/camera-poc/controlled-image-quality.ps1` with intended booth lighting/framing before claiming photo quality. Physical printer support, Linux runtime/hardware, full-screen kiosk behavior and production installer/update remain unimplemented.
 
 The upstream Windows camera wrapper is vendored as a narrowly patched copy under third_party/windows-camera-go. See README.PHOTOBOOTH-PATCH.md there for the pinned upstream version, MIT notice, CGO compatibility and native resource-lifecycle fixes. The upstream project warns that it is under development; treat this adapter as experimental. Provider-level physical USB hot-unplug/replug has passed in the same process. On 2026-10-28, an automated smoke test clicked Start with webcam in the built Wails app and completed all three real captures, rendering and local save. The captured scene during the night test was near-black, and a same-camera CLI control was similarly dark; that three-session batch measured mean luminance 2.52-2.54/255 with 99.97%-100% of pixels at grayscale <=15. A follow-up morning batch on 2026-10-29 passed the gross-darkness/first-shot-consistency gate across 9/9 captures, with session means 49.108, 50.051 and 52.515 and first-shot drops no greater than 0.122%. A visual sample still showed a dim room with no representative guest/booth lighting, so this is not a final photo-quality certification. A repeatable UI Automation harness now passed two trials in one Wails process: each trial resumed the same failed session after releasing the camera holder, then exercised Start a fresh session after a second failure; all four completed sessions captured 3/3 frames, rendered and saved locally. The harness removed all six test session/output directories afterward. Representative booth lighting/framing, further physical USB hot-unplug during active capture, full kiosk soak and actual driver-native-read cancellation remain open. Worker-level blocked-read cancellation/deadline and Close-retry tests pass; see docs/knowledge-base/CAMERA_RELIABILITY_RESULTS.md.
 
@@ -178,7 +179,7 @@ PhotoBooth-owned code is licensed under MIT; users may modify and redistribute i
 - Camera compatibility evidence: docs/knowledge-base/CAMERA_COMPATIBILITY_MATRIX.md
 - Webcam POC and test instructions: tools/camera-poc/README.md
 - Repeatable UI recovery/fresh-session test: tools/camera-poc/ui-recovery-smoke.ps1
-- Read-only UI settings smoke test: tools/ui-spike/wails-v2/ui-settings-smoke.ps1
+- Read-only UI settings smoke test: apps/desktop-player/ui-settings-smoke.ps1
 - Repeatable image-quality harness: tools/camera-poc/controlled-image-quality.ps1
 - AI coding-agent instructions: AGENTS.md
 - Knowledge-base index: docs/knowledge-base/README.md

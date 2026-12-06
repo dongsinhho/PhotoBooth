@@ -41,8 +41,8 @@ ShowUninstDetails show
 BrandingText "PhotoBooth - per-user installer"
 
 !define MUI_ABORTWARNING
-!define MUI_ICON "..\..\ui-spike\wails-v2\build\windows\icon.ico"
-!define MUI_UNICON "..\..\ui-spike\wails-v2\build\windows\icon.ico"
+!define MUI_ICON "..\..\..\apps\desktop-player\build\windows\icon.ico"
+!define MUI_UNICON "..\..\..\apps\desktop-player\build\windows\icon.ico"
 !define MUI_WELCOMEPAGE_TITLE "Install PhotoBooth"
 !define MUI_WELCOMEPAGE_TEXT "PhotoBooth installs for the current Windows user. The application remains local-first. A first installation separately requests administrator approval to apply the machine-wide SMB default-off security baseline."
 !define MUI_FINISHPAGE_TEXT "PhotoBooth has been installed for the current Windows user. It will start in Customer Mode after sign-in."

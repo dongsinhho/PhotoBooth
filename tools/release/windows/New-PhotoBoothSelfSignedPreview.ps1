@@ -24,7 +24,7 @@ if ((Test-Path -LiteralPath $zipPath) -or (Test-Path -LiteralPath $checksumPath)
     throw "Refusing to overwrite an existing self-signed preview artifact: $zipPath"
 }
 
-$exeSource = Join-Path $repoRoot 'tools\ui-spike\wails-v2\build\bin\PhotoBooth.exe'
+$exeSource = Join-Path $repoRoot 'apps\desktop-player\build\bin\PhotoBooth.exe'
 $helperSource = Join-Path $repoRoot 'tools\self-service\manage-smb-remote-admin.ps1'
 $licenseCollector = Join-Path $PSScriptRoot 'Collect-PhotoBoothThirdPartyNotices.ps1'
 $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ('photobooth-selfsigned-' + [guid]::NewGuid().ToString('N'))
@@ -123,7 +123,7 @@ try {
         $revision = ([string]$revisionOutput).Trim()
     }
     $metadata = [ordered]@{
-        product = 'PhotoBooth Windows Preview'
+        product = 'PhotoBooth Windows'
         version = $Version
         channel = 'self-signed-preview'
         source_commit = $revision

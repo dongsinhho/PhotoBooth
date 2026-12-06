@@ -5,7 +5,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
-$uiDirectory = Join-Path $repoRoot 'tools\ui-spike\wails-v2'
+$uiDirectory = Join-Path $repoRoot 'apps\desktop-player'
 $manifestPath = Join-Path $repoRoot 'third_party\licenses\manifest.json'
 
 if (!(Test-Path -LiteralPath $manifestPath -PathType Leaf)) {

@@ -10,11 +10,11 @@ try {
     $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
     $appCandidates = @(
         (Join-Path $PSScriptRoot 'build\bin\PhotoBooth.exe'),
-        (Join-Path $PSScriptRoot 'build\bin\wails-v2.exe')
+        (Join-Path $PSScriptRoot 'build\bin\wails-v2-legacy.exe')
     )
     $appExe = $appCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
     if (-not $appExe) {
-        throw "Wails build not found. Run 'wails build -clean' from tools/ui-spike/wails-v2 first."
+        throw "Wails build not found. Run 'wails build -clean' from apps/desktop-player first."
     }
 
     $profileName = 'PhotoBooth-OperatorAcceptance-' + [Guid]::NewGuid().ToString('N')

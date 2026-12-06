@@ -1,11 +1,9 @@
-PhotoBooth third-party license notices
+PhotoBooth Windows third-party license notices
 Generated from third_party/licenses/manifest.json after validating the Windows Wails application dependency closure.
 Preserve this file and the original notices when redistributing PhotoBooth binaries.
-
 ==============================================================================
 github.com/Kirizu-Official/windows-camera-go v0.2.0
 License: MIT
-Notes: Locally vendored upstream module; PhotoBooth patches are documented in third_party/windows-camera-go/README.PHOTOBOOTH-PATCH.md.
 ------------------------------------------------------------------------------
 Source notice file: third_party/windows-camera-go/LICENSE
 MIT License
@@ -196,11 +194,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-github.com/wailsapp/wails/v2 v2.17.0
+github.com/wailsapp/wails/v2 v2.17.1
 License: MIT
-Notes: Includes the matching v2.17.0 build appicon.png and windows/icon.ico assets; source blob hashes are recorded in THIRD_PARTY_NOTICES.md.
 ------------------------------------------------------------------------------
-Source notice file: third_party/licenses/github.com_wailsapp_wails_v2-v2.17.0-LICENSE
+Source notice file: third_party/licenses/github.com_wailsapp_wails_v2-v2.17.1-LICENSE
 MIT License
 
 Copyright (c) 2018-Present Lea Anthony
@@ -224,10 +221,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-golang.org/x/crypto v0.53.0
+golang.org/x/crypto v0.57.0
 License: BSD-3-Clause
 ------------------------------------------------------------------------------
-Source notice file: third_party/licenses/golang.org_x_crypto-v0.53.0-LICENSE
+Source notice file: third_party/licenses/golang.org_x_crypto-v0.57.0-LICENSE
 Copyright 2009 The Go Authors.
 
 Redistribution and use in source and binary forms, with or without
@@ -256,7 +253,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-Source notice file: third_party/licenses/golang.org_x_crypto-v0.53.0-PATENTS
+Source notice file: third_party/licenses/golang.org_x_crypto-v0.57.0-PATENTS
 Additional IP Rights Grant (Patents)
 
 "This implementation" means the copyrightable works distributed by
@@ -338,10 +335,10 @@ rights granted to you under this License for this implementation of Go
 shall terminate as of the date such litigation is filed.
 
 ==============================================================================
-golang.org/x/sys v0.46.0
+golang.org/x/sys v0.48.0
 License: BSD-3-Clause
 ------------------------------------------------------------------------------
-Source notice file: third_party/licenses/golang.org_x_sys-v0.46.0-LICENSE
+Source notice file: third_party/licenses/golang.org_x_sys-v0.48.0-LICENSE
 Copyright 2009 The Go Authors.
 
 Redistribution and use in source and binary forms, with or without
@@ -370,7 +367,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-Source notice file: third_party/licenses/golang.org_x_sys-v0.46.0-PATENTS
+Source notice file: third_party/licenses/golang.org_x_sys-v0.48.0-PATENTS
 Additional IP Rights Grant (Patents)
 
 "This implementation" means the copyrightable works distributed by
@@ -395,10 +392,10 @@ rights granted to you under this License for this implementation of Go
 shall terminate as of the date such litigation is filed.
 
 ==============================================================================
-golang.org/x/text v0.39.0
+golang.org/x/text v0.42.0
 License: BSD-3-Clause
 ------------------------------------------------------------------------------
-Source notice file: third_party/licenses/golang.org_x_text-v0.39.0-LICENSE
+Source notice file: third_party/licenses/golang.org_x_text-v0.42.0-LICENSE
 Copyright 2009 The Go Authors.
 
 Redistribution and use in source and binary forms, with or without
@@ -427,7 +424,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-Source notice file: third_party/licenses/golang.org_x_text-v0.39.0-PATENTS
+Source notice file: third_party/licenses/golang.org_x_text-v0.42.0-PATENTS
 Additional IP Rights Grant (Patents)
 
 "This implementation" means the copyrightable works distributed by
@@ -454,10 +451,8 @@ shall terminate as of the date such litigation is filed.
 ==============================================================================
 gopkg.in/yaml.v3 v3.0.1
 License: MIT and Apache-2.0 (file-specific scope; see LICENSE and NOTICE)
-Notes: The upstream license file assigns MIT to specified files ported from libyaml and Apache-2.0 to the remaining project files. Preserve the complete LICENSE and NOTICE.
 ------------------------------------------------------------------------------
 Source notice file: third_party/licenses/gopkg.in_yaml.v3-v3.0.1-LICENSE
-
 This project is covered by two different licenses: MIT and Apache.
 
 #### MIT License ####

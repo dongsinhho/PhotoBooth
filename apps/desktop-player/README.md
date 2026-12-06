@@ -1,6 +1,6 @@
-# PhotoBooth Kiosk UI Spike (Wails v2)
+# PhotoBooth Desktop Application (Wails v2)
 
-This is an isolated engineering spike, not the selected production UI framework. The Windows build now connects the webcam button to the real Go session runner, Media Foundation camera provider, frame renderer and local-storage output. The UI remains a prototype; physical printer, payment and cloud services are not connected.
+Wails v2.17.1 is the selected desktop UI framework for the Windows 11 x64 and Ubuntu 24.04 LTS x86_64 product targets. The application shares the root Go workflow/core and keeps OS-specific camera, packaging and startup behavior behind platform adapters. The Windows build now connects the webcam button to the real Go session runner, Media Foundation camera provider, frame renderer and local-storage output. The UI remains a prototype; physical printer, payment and cloud services are not connected.
 
 ## What it tests
 
@@ -15,7 +15,7 @@ This is an isolated engineering spike, not the selected production UI framework.
 
 ## Toolchain note
 
-This spike uses Wails v2.17.0, which requires a newer Go toolchain than the core's Go 1.24.8 setting. Keep it isolated under this submodule: do not change the root go.mod to make the spike build. Re-evaluate the UI framework/version and toolchain cost before adopting it in the product. Wails v2 Linux builds additionally require GTK3 and WebKit2GTK development/runtime packages; Windows success alone is not Linux UI validation.
+This desktop module uses Wails v2.17.1 and Go 1.26.0. It remains a nested module so the root Go core keeps its Go 1.24.8 toolchain. Keep the Wails version and its Go toolchain pinned consistently across both platform build workflows. Wails v2 Linux builds additionally require GTK3 and WebKit2GTK development/runtime packages; Windows success alone is not Linux UI validation.
 
 ## Run a visible demo window
 
@@ -29,7 +29,7 @@ Click **Settings & frame** from the home screen to configure 1–12 shots, count
 
 Click **Start with webcam** to open a Windows Media Foundation camera and run the count/timing defined by the saved profile. The result screen displays the saved strip and can reveal the file in Explorer. If capture/reconnect exhausts its retry budget, use Continue to preserve existing shots and retry only unfinished shots, or start a fresh session. The idle/home screen shows a live B525 preview on the Windows Media Foundation path. Preview uses the same worker as capture, is capped at 5 FPS with a single acknowledged frame in flight, and is fully stopped/closed before a session starts or operator Settings opens; it restarts when returning to idle. The capture stage displays the latest captured still.
 
-Optional Windows kiosk mode is enabled by launching the root script with `-Kiosk`, which sets `PHOTOBOOTH_KIOSK=1` for that process only. Kiosk startup is fullscreen; **Esc** exits fullscreen without closing the app, and **F11** toggles fullscreen from either windowed or fullscreen mode. The persistent on-screen hint explains the shortcuts. Normal windowed launch remains the default. The UI mode is not an OS shell replacement: Windows task switching, security shortcuts, taskbar behavior and account policy remain controlled by Windows. Use **Try without a webcam** to exercise the same workflow with synthetic images; these are visibly marked as demo mode.
+Customer Mode starts fullscreen by default on every normal launch. The authenticated Operator Mode controls the Escape/F11 fullscreen transitions and Exit application. Guests cannot use Escape or F11 to leave fullscreen. The root launcher accepts -Windowed only for explicit diagnostics. This is application-level kiosk behavior; it does not configure Windows Assigned Access, Shell Launcher, OS hotkeys or desktop lockdown.
 
 The same screen has a **Frame packages** area. Choose a .pbframe file, validate it, install it locally, then explicitly activate a listed package. Activation adjusts the shot count to the validated frame slot count and preserves the prior frame for rollback. Rollback restores a verified copy while keeping installed package versions. Remove deletes only an inactive package version, and the core refuses it while the version is needed by the active profile, a pending activation, or rollback. Package v1 is offline and declarative only; it has no scripts, themes, remote downloads, signatures or marketplace. See [FRAME_PACKAGE_FORMAT.md](../../../docs/knowledge-base/FRAME_PACKAGE_FORMAT.md).
 
@@ -60,8 +60,8 @@ The package smoke also uses a unique temporary PHOTOBOOTH_DATA_DIR and cleans it
 
 ```powershell
 wails build -clean
-$env:PHOTOBOOTH_UI_SPIKE_REPORT = Join-Path $env:TEMP 'photobooth-kiosk-ui-spike-report.json'
-& '.\build\bin\PhotoBoothKioskSpike.exe' --benchmark
+$env:PHOTOBOOTH_UI_SPIKE_REPORT = Join-Path $env:TEMP 'photobooth-desktop-ui-report.json'
+& '.\build\bin\PhotoBooth.exe' --benchmark
 Get-Content $env:PHOTOBOOTH_UI_SPIKE_REPORT
 ```
 
@@ -154,4 +154,4 @@ camera.provider=v4l2. New profiles default to /dev/video0, 640x480 MJPEG at
 the same provider and bounded recovery wrapper. Native Ubuntu camera
 preview/capture, physical USB hotplug, kiosk and printer acceptance remain
 pending because the WSL build host currently exposes no /dev/videoN node.
-This Wails project remains an engineering spike, not the selected production UI.
+Wails is the selected production UI framework; native Ubuntu 24.04 hardware and deployment acceptance remain pending.

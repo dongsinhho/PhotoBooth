@@ -31,26 +31,44 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      - name: Install pinned NSIS 3.13.0
+        shell: pwsh
+        run: |
+          choco install nsis --version=3.13.0 --yes --no-progress
+          $programFilesX86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
+          $candidates = @(
+            (Join-Path $env:ProgramFiles 'NSIS\makensis.exe'),
+            (Join-Path $programFilesX86 'NSIS\makensis.exe'),
+            (Join-Path $env:ChocolateyInstall 'lib\\nsis\\tools\\NSIS\makensis.exe')
+          )
+          $makensis = $candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+          if (!$makensis) {
+            $makensis = Get-ChildItem -Path $env:ProgramFiles, $programFilesX86 -Filter makensis.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+          }
+          if (!$makensis) { throw 'Pinned NSIS 3.13.0 installation did not provide makensis.exe.' }
+          & $makensis /VERSION
+          "MAKENSIS_PATH=$makensis" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
-          go-version: '1.25.0'
+          go-version: '1.26.0'
           cache: true
           cache-dependency-path: |
             go.sum
-            tools/ui-spike/wails-v2/go.sum
+            apps/desktop-player/go.sum
 
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: tools/ui-spike/wails-v2/frontend/package-lock.json
+          cache-dependency-path: apps/desktop-player/frontend/package-lock.json
 
       - name: Install Wails CLI
         shell: pwsh
         run: |
-          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.0
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
           $gobin = Join-Path (go env GOPATH) 'bin'
           "$gobin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           if (!(Test-Path (Join-Path $gobin 'wails.exe'))) { throw 'Pinned Wails CLI installation failed.' }
@@ -61,17 +79,17 @@ jobs:
 
       - name: Install frontend dependencies
         shell: pwsh
-        working-directory: tools/ui-spike/wails-v2/frontend
+        working-directory: apps/desktop-player/frontend
         run: npm ci
 
       - name: Build frontend assets for Go embed
         shell: pwsh
-        working-directory: tools/ui-spike/wails-v2/frontend
+        working-directory: apps/desktop-player/frontend
         run: npm run build
 
       - name: Run Wails module tests
         shell: pwsh
-        working-directory: tools/ui-spike/wails-v2
+        working-directory: apps/desktop-player
         run: go test -count=1 ./...
 
       - name: Build PhotoBooth Windows executable
@@ -81,6 +99,37 @@ jobs:
       - name: Run third-party notices package smoke
         shell: pwsh
         run: .\tools\release\windows\release-third-party-notices-smoke.ps1
+
+      - name: Build unsigned Windows package and NSIS installer preview
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'PhotoBooth-windows-installer-preview'
+          New-Item -ItemType Directory -Path $out -Force | Out-Null
+          .\tools\release\windows\New-PhotoBoothWindowsPackage.ps1 -Version "$env:PREVIEW_VERSION" -OutputDirectory $out -AllowUnsignedPreview -SkipBuild
+          if ($LASTEXITCODE -ne 0) { throw 'Windows release package creation failed.' }
+          $package = Get-ChildItem $out -Filter '*.zip' | Select-Object -First 1
+          if (!$package) { throw 'Windows release package ZIP was not produced.' }
+          .\tools\release\windows\New-PhotoBoothWindowsInstaller.ps1 -Version "$env:PREVIEW_VERSION" -PackagePath $package.FullName -OutputDirectory $out -MakensisPath "$env:MAKENSIS_PATH" -AllowUnsignedPreview
+          if ($LASTEXITCODE -ne 0) { throw 'NSIS installer build failed.' }
+          $installer = Get-ChildItem $out -Filter '*-Setup.exe' | Select-Object -First 1
+          if (!$installer) { throw 'Windows NSIS installer was not produced.' }
+          $hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText($installer.FullName + '.sha256', "$hash  $($installer.Name)" + [Environment]::NewLine, [Text.UTF8Encoding]::new($false))
+          Write-Output "WINDOWS_INSTALLER_PREVIEW=$($installer.FullName)"
+          Write-Output "WINDOWS_INSTALLER_SHA256=$hash"
+
+      - name: Upload unsigned Windows installer preview
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: PhotoBooth-windows-installer-preview
+          path: |
+            ${{ runner.temp }}/PhotoBooth-windows-installer-preview/*-Setup.exe
+            ${{ runner.temp }}/PhotoBooth-windows-installer-preview/*-Setup.exe.sha256
+            ${{ runner.temp }}/PhotoBooth-windows-installer-preview/*.zip
+            ${{ runner.temp }}/PhotoBooth-windows-installer-preview/*.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Create self-signed preview ZIP and checksum
         timeout-minutes: 10

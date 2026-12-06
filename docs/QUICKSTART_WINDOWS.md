@@ -15,7 +15,7 @@ This guide gets a developer or self-builder from a repository checkout to a synt
 | Recovery after camera contention / USB reconnect | Bounded recovery implemented; test evidence is scoped to the recorded B525 runs |
 | Local station config schema v2 and schema-v1 frame | Implemented; schema-v1 station profiles migrate in memory |
 | Local .pbframe validate/install/activate/rollback/uninstall | Implemented |
-| Wails touch-first kiosk shell | Windows prototype only; not selected as production UI |
+| Wails touch-first kiosk shell | Selected production UI framework; target-hardware and installer acceptance pending |
 | Physical printer | Isolated Windows GDI target and DS-RX1 virtual-queue smoke only; not connected to guest sessions and not physically accepted |
 | LAN photo sharing, cloud upload, QR payment | Not implemented |
 | Laptop integrated camera and Linux hardware | Not validated |
@@ -35,7 +35,7 @@ The evidence-backed reference configuration is:
 - **Output:** session-scoped local JPEG copy.
 - **Root Go module:** go 1.24.8 in go.mod.
 
-The Wails prototype is a separate module: Wails v2.17.0, Go 1.25.0, Node.js 22.12.0 / npm 10.9.0 and WebView2 Runtime. Keep its toolchain separate from the root module. Building Wails on Windows does not establish Linux UI support.
+The selected Wails desktop application is a separate module: Wails v2.17.1, Go 1.26.0 or newer, Node.js 22 and WebView2 Runtime. Keep its toolchain separate from the root module. Linux has a shared Wails build, but native Ubuntu 24.04 hardware acceptance remains a separate gate.
 
 No physical printer is part of the reference configuration. A separate Windows GDI printer target and durable intent wrapper have only been exercised through the DS-RX1 virtual queue; they are not connected to the guest workflow and have not passed physical printer/media acceptance. The validated guest output target remains local file storage.
 
@@ -57,7 +57,7 @@ Test-Path .\examples\store-config-v2.json
 Test-Path .\examples\frames\photo-strip-v1.json
 ~~~
 
-The root go.mod declares Go 1.24.8. Do not upgrade the root toolchain just to build the separate Wails spike.
+The root go.mod declares Go 1.24.8. Do not upgrade the root toolchain just to build the separate Wails desktop module.
 
 ## 4. First run: synthetic demo (does not access a webcam)
 
@@ -92,16 +92,16 @@ The provider performs a bounded one-second stream warm-up before the first guest
 
 Do not claim image quality is production-ready based only on a successful capture. The recorded morning B525 check passed a coarse darkness/first-shot consistency gate (9/9 frames), but the inspected scene was not representative booth/portrait lighting. Repeat the controlled image-quality test with the intended booth lighting and camera mount.
 
-## 6. Optional: Wails Windows UI prototype
+## 6. Wails Windows desktop application
 
-The Wails UI is an experiment, not the selected production UI and not a packaged installer. It requires the separate Go 1.25.0 / Wails / Node toolchain described in tools/ui-spike/wails-v2/README.md.
+Wails v2.17.1 is the selected production UI framework. This guide remains a developer/self-build quickstart; unsigned internal installers are not production-signed releases. The desktop module requires Go 1.26.0 or newer and its toolchain details are in apps/desktop-player/README.md.
 
 ~~~powershell
-Set-Location .\tools\ui-spike\wails-v2
+Set-Location .\apps\desktop-player
 wails dev
 ~~~
 
-Use **Try without a webcam** first. It exercises the same workflow with synthetic images. **Start with webcam** opens the physical Windows camera. The result screen shows the saved strip; the current prototype shows the latest captured still during capture, not a continuous live preview.
+Use **Try without a webcam** first. It exercises the same workflow with synthetic images. **Start with webcam** opens the physical Windows camera. The result screen shows the saved strip; the current app displays the latest captured still during capture, not a continuous live preview.
 
 ### First-time Operator Mode setup
 
