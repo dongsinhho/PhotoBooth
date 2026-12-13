@@ -8,6 +8,8 @@ import {
   CompleteBenchmark,
   StartPhotoSession,
   StartDemoPhotoSession,
+  TriggerPhotoCapture,
+  EndPhotoSession,
   StartCameraPreview,
   CurrentCameraPreviewStatus,
   StopCameraPreview,
@@ -18,6 +20,8 @@ import {
   CancelPhotoSession,
   DismissPhotoSession,
   OpenPhotoOutputFolder,
+  ExportPhoto,
+  ListExportablePhotos,
   RetryPhotoOutput,
   CurrentPhotoSession,
   ListInterruptedPhotoSessions,
@@ -29,6 +33,7 @@ import {
   RetryRecoveredPhotoOutput,
   OpenPhotoSessionFolder,
   GetPlayerSettings,
+  GetCustomerFlowConfig,
   SavePlayerSettings,
   GetSmbAdminStatus,
   GetSmbAdminInterfaces,
@@ -39,6 +44,10 @@ import {
   InstallFramePackage,
   GetFramePackageState,
   ActivateFramePackage,
+  GetPhotoSessionEditingOptions,
+  PreviewPhotoSessionEdit,
+  ConfirmPhotoSessionEdit,
+  ContinueRecoveredPhotoEditing,
   RollbackActiveFrame,
   UninstallFramePackage,
   PreviewRetentionCleanup,
@@ -62,15 +71,29 @@ const appState = {
   currentView: 'idle',
   session: null,
   recoveryItems: [],
+  exportablePhotos: [],
   bridge: null,
   benchmark: false,
   settings: null,
+  customerFlow: null,
   smbAdminInterfaces: [],
   smbAdminStatus: null,
   smbAdminBusy: false,
   framePackageCandidate: null,
   framePackageState: null,
   packageBusy: false,
+  editing: {
+    token: '',
+    options: null,
+    loading: false,
+    busy: false,
+    frameID: '',
+    filterID: '',
+    selectedCaptureIDs: [],
+    preview: null,
+    previewRecipeKey: '',
+    error: '',
+  },
   retentionPreview: null,
   retentionBusy: false,
   preview: {
@@ -97,6 +120,7 @@ const appState = {
   operatorEntryTapCount: 0,
   operatorEntryTapTimer: null,
   timer: null,
+  sessionPreview: { sequence: 0, latest: null, decoding: false },
 };
 
 root.innerHTML = `
@@ -104,10 +128,9 @@ root.innerHTML = `
     <header class="topbar">
       <div id="operator-entry-gesture" class="brand-mark" aria-hidden="true"><span>PB</span></div>
       <div class="brand-copy">
-        <div class="eyebrow">PHOTOBOOTH / PLAYER</div>
-        <div class="brand-name">PhotoBooth <span class="version">WINDOWS PREVIEW</span></div>
+        <div class="brand-name">PhotoBooth</div>
       </div>
-      <div class="topbar-right"><span class="live-dot"></span> LOCAL CAPTURE <span class="divider">/</span> OFFLINE FIRST</div>
+      <div class="topbar-right"><span class="live-dot"></span> Local</div>
     </header>
     <div id="operator-auth-overlay" class="operator-auth-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="operator-auth-title">
       <div class="operator-auth-card">
@@ -131,27 +154,26 @@ root.innerHTML = `
     <main>
       <section id="view-idle" class="view view-idle">
         <div class="idle-preview-wrapper">
-          <div class="idle-camera-preview-stage">
+          <div id="idle-camera-preview-stage" class="idle-camera-preview-stage">
             <canvas id="idle-camera-preview" role="img" aria-label="Live camera preview"></canvas>
             <div id="idle-camera-placeholder" class="idle-camera-placeholder">
-              <div class="placeholder-icon">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2"/></svg>
-              </div>
-              <div class="placeholder-text">Camera preview will appear here</div>
+              <div class="placeholder-text">Camera standby</div>
             </div>
-            <div class="idle-preview-overlay">
-              <div class="idle-preview-badge"><span class="live-dot"></span> LIVE CAMERA · LOCAL ONLY</div>
-            </div>
+            <div id="idle-preview-status" class="idle-preview-status" role="status">Starting camera…</div>
+            <button id="retry-camera-preview" class="secondary-button hidden" type="button">Retry camera</button>
           </div>
-          <div id="idle-preview-status" class="idle-preview-status" role="status">CAMERA PREVIEW STARTING…</div>
-          <button id="retry-camera-preview" class="idle-secondary-button hidden" type="button">Retry camera preview</button>
           <div id="preview-telemetry" class="preview-telemetry" role="status" aria-live="off">PREVIEW_METRICS state=stopped frames_received=0 frames_decoded=0 acks=0 ack_failed=0 decode_failed=0 fps=0.00 ack_mean_ms=0.00 ack_p50_ms=0.00 ack_p95_ms=0.00 ack_max_ms=0.00</div>
         </div>
         <div class="idle-actions">
           <div id="home-settings-warning" class="home-settings-warning hidden" role="alert"></div>
-          <button id="start-session" class="primary-button">Start with webcam <span aria-hidden="true">→</span></button>
-          <button id="start-demo-session" class="secondary-button idle-secondary-button">Demo without webcam</button>
-          <div class="idle-note"><span class="check">✓</span> LOCAL PHOTO STORAGE · NO CLOUD UPLOAD</div>
+          <div class="customer-ready-copy" aria-live="polite">
+            <strong id="customer-ready-title">Ready for your photos</strong>
+            <span id="customer-ready-details">Preparing your booth...</span>
+          </div>
+          <div class="idle-buttons">
+            <button id="start-session" class="primary-button">Take Photos</button>
+            <button id="start-demo-session" class="secondary-button idle-secondary-button">Demo</button>
+          </div>
         </div>
       </section>
       <section id="view-settings" class="view view-settings hidden" aria-labelledby="settings-title">
@@ -192,6 +214,14 @@ root.innerHTML = `
               <button id="change-operator-pin" class="secondary-button" type="button">Change PIN</button>
             </div>
           </section>
+          <section id="export-panel" class="recovery-panel" aria-live="polite" aria-labelledby="export-title">
+            <div class="recovery-panel-heading">
+              <strong id="export-title">Export saved photos</strong>
+              <button id="refresh-export-list" class="secondary-button" type="button">Refresh</button>
+            </div>
+            <p class="recovery-panel-note">Copy an already-saved JPEG to another folder or removable drive. Export never changes the local session or overwrites an existing file.</p>
+            <div id="export-list" class="recovery-list"></div>
+          </section>
           <section id="recovery-panel" class="recovery-panel hidden" aria-live="polite" aria-labelledby="recovery-title">
             <div class="recovery-panel-heading">
               <strong id="recovery-title">Interrupted sessions</strong>
@@ -209,7 +239,7 @@ root.innerHTML = `
                 <option value="7">7 photos</option><option value="8">8 photos</option><option value="9">9 photos</option>
                 <option value="10">10 photos</option><option value="11">11 photos</option><option value="12">12 photos</option>
               </select>
-              <small>The chosen frame must contain the same number of photo slots.</small>
+              <small>This is the number of photos captured in a session. You can choose a frame with fewer slots and select your favourite photos afterwards.</small>
             </label>
             <label class="settings-field">
               <span>Countdown per photo</span>
@@ -232,14 +262,35 @@ root.innerHTML = `
               <small>0 disables cleanup. This policy is independent from session retention.</small>
             </label>
             <div class="settings-field frame-field">
+              <label for="settings-frame-template">Starter frame templates</label>
+              <select id="settings-frame-template"><option value="">Choose a built-in frame template?</option></select>
+              <small>Choose a ready-to-use 3, 4 or 5 photo layout, or browse a custom frame JSON below.</small>
+            </div>
+            <div class="settings-field frame-field">
               <label for="settings-frame-path">Frame JSON file</label>
               <div class="frame-path-row">
                 <input id="settings-frame-path" type="text" spellcheck="false" aria-describedby="settings-frame-help" />
                 <button id="browse-frame" class="secondary-button" type="button">Browse…</button>
               </div>
-              <small id="settings-frame-help">Select a local schema-v1 frame JSON. The file is validated before saving.</small>
+              <small id="settings-frame-help">Select a built-in template above or a local schema-v1 frame JSON. The file is validated before saving.</small>
             </div>
           </div>
+          <section class="module-settings" aria-labelledby="module-settings-title">
+            <div class="package-manager-heading">
+              <div>
+                <div class="eyebrow accent">CUSTOMER FLOW</div>
+                <h3 id="module-settings-title">Modules &amp; execution order</h3>
+                <p>Enable or disable the supported customer-flow modules. Changes apply to new sessions after saving.</p>
+              </div>
+            </div>
+            <ol class="module-flow-list">
+              <li><span class="module-step">01</span><div><strong>Payment</strong><small>Unavailable until a trusted payment verifier is implemented.</small></div><label class="module-toggle"><input id="module-payment-enabled" type="checkbox" disabled /><span>OFF</span></label></li>
+              <li><span class="module-step">02</span><div><strong>Photo Session</strong><small>ON uses the timed, customer-triggered session. OFF uses automatic fixed-count capture.</small></div><label class="module-toggle"><input id="module-photo-session-enabled" type="checkbox" /><span>ON</span></label></li>
+              <li><span class="module-step">03</span><div><strong>Output Editing</strong><small>ON lets customers choose photos, frame and filter. OFF automatically composes with the active default frame.</small></div><label class="module-toggle"><input id="module-output-editing-enabled" type="checkbox" /><span>ON</span></label></li>
+              <li><span class="module-step">04</span><div><strong>Save / Export</strong><small>Local save remains mandatory to protect completed customer sessions. Optional cloud and printer targets are configured separately.</small></div><label class="module-toggle"><input id="module-save-export-enabled" type="checkbox" checked disabled /><span>ON</span></label></li>
+            </ol>
+            <p class="settings-footnote">Payment is locked OFF until verification is supported. Save / Export is locked ON while local output is the only supported delivery baseline.</p>
+          </section>
           <div class="settings-storage">
             <span>LOCAL CONFIG FILE</span>
             <code id="settings-config-path">Loading local settings…</code>
@@ -352,60 +403,108 @@ root.innerHTML = `
       <section id="view-capture" class="view view-capture hidden">
         <div class="capture-layout">
           <div class="camera-stage">
+            <canvas id="session-camera-preview" class="session-camera-preview" aria-label="Live camera preview"></canvas>
             <img id="camera-shot-preview" class="camera-shot-preview hidden" alt="Latest captured photo" />
-            <div id="camera-placeholder" class="camera-placeholder"><div class="placeholder-orb"></div><div class="placeholder-label">WAITING FOR FIRST PHOTO</div></div>
+            <div id="camera-placeholder" class="camera-placeholder"><div class="placeholder-label">Preparing camera…</div></div>
             <div id="countdown" class="countdown">3</div>
             <div class="capture-progress" id="capture-progress" aria-hidden="true"></div>
-            <div class="stage-footer"><span id="camera-mode-label">WEBCAM</span><span id="shot-counter">SHOT 0 / 3</span><span>LOCAL SESSION</span></div>
+            <div class="stage-footer"><span id="camera-mode-label">WEBCAM</span><span id="shot-counter">0 / 3</span></div>
           </div>
           <div class="capture-top-overlay">
-            <div class="capture-top-left">
-              <div class="eyebrow accent">SESSION IN PROGRESS</div>
-              <div class="capture-top-title">Look this way<span class="accent">.</span></div>
+            <div class="capture-hint" id="capture-hint" role="status">
+              <p id="capture-message">Get ready</p>
+              <small id="capture-mode-guidance" class="capture-mode-guidance">Preparing your photo session</small>
+            </div>
+            <div id="timed-controls" class="timed-controls hidden">
+              <div id="timed-session-status" class="timed-session-status" role="status" aria-live="polite">Time remaining: --</div>
+              <button id="trigger-photo" class="primary-button" type="button">Take photo</button>
+              <button id="end-photo-session" class="secondary-button" type="button">Finish session</button>
             </div>
             <button id="cancel-session" class="secondary-button capture-cancel">Cancel</button>
           </div>
-          <div class="capture-hint" id="capture-hint" role="status">
-            <p id="capture-message">Get ready for your first shot.</p>
+        </div>
+      </section>
+      <section id="view-editing" class="view view-editing hidden" aria-labelledby="editing-title">
+        <div class="editing-heading">
+          <div>
+            <div class="eyebrow accent">YOUR PHOTOS</div>
+            <h2 id="editing-title">Make your <span>photo.</span></h2>
+            <p id="editing-description">Choose the photos and frame you want. Your originals stay unchanged.</p>
           </div>
+          <div class="editing-count"><strong id="editing-selection-count">0 / 0</strong><span>PHOTO SLOTS</span></div>
+        </div>
+        <div class="editing-layout">
+          <div class="editing-controls">
+            <section class="editing-section" aria-labelledby="editing-gallery-title">
+              <div class="editing-section-heading">
+                <div><h3 id="editing-gallery-title">Choose your photos</h3><p>Tap a photo to add or remove it from the frame.</p></div>
+                <span id="editing-gallery-count"></span>
+              </div>
+              <div id="editing-photo-grid" class="editing-photo-grid" aria-live="polite"></div>
+            </section>
+            <section class="editing-section" aria-labelledby="editing-frames-title">
+              <div class="editing-section-heading">
+                <div><h3 id="editing-frames-title">Choose a frame</h3><p>Each frame tells you how many photos it needs.</p></div>
+              </div>
+              <div id="editing-frame-list" class="editing-frame-list"></div>
+            </section>
+            <section class="editing-section" aria-labelledby="editing-filters-title">
+              <div class="editing-section-heading">
+                <div><h3 id="editing-filters-title">Choose a filter</h3><p>One look is applied consistently to every selected photo.</p></div>
+              </div>
+              <div id="editing-filter-list" class="editing-filter-list"></div>
+            </section>
+            <p id="editing-error" class="editing-error hidden" role="alert"></p>
+          </div>
+          <aside class="editing-preview-panel" aria-labelledby="editing-preview-title">
+            <div class="editing-preview-heading"><h3 id="editing-preview-title">Preview</h3><span>NOT SAVED YET</span></div>
+            <div id="editing-preview-stage" class="editing-preview-stage">
+              <img id="editing-preview-image" class="hidden" alt="Preview of your selected photos and frame" />
+              <div id="editing-preview-placeholder"><strong>Your preview will appear here</strong><span>Choose your photos and frame, then preview your design.</span></div>
+            </div>
+            <p id="editing-preview-status" class="editing-preview-status" role="status">Original photos are kept safe until you confirm.</p>
+            <div class="editing-actions">
+              <button id="editing-preview-button" class="secondary-button" type="button" disabled>Preview selection</button>
+              <button id="editing-confirm-button" class="primary-button" type="button" disabled>Confirm &amp; save</button>
+            </div>
+            <p class="editing-safe-note">Your selection is not final until you confirm. Previewing never changes or replaces your original photos.</p>
+          </aside>
         </div>
       </section>
       <section id="view-failed" class="view view-failed hidden" aria-labelledby="failure-title">
         <div class="failure-card">
-          <div class="failure-icon" aria-hidden="true">!</div>
-          <div class="eyebrow warning">SESSION PAUSED · CAMERA UNAVAILABLE</div>
-          <h2 id="failure-title">Camera connection lost</h2>
-          <p id="failure-message" class="failure-message">Reconnect the camera before continuing. Your completed shots are kept for this session.</p>
+          <h2 id="failure-title">Camera disconnected</h2>
+          <p id="failure-message" class="failure-message">Reconnect the camera to continue. Completed photos are kept.</p>
           <div class="recovery-progress">
-            <div><span>Completed</span><strong id="failed-shot-count">0 / 3</strong></div>
+            <div><span>Saved shots</span><strong id="failed-shot-count">0 / 3</strong></div>
             <div><span>Status</span><strong id="session-state">PAUSED</strong></div>
           </div>
           <div class="recovery-actions">
-            <button id="continue-session" class="primary-button">Continue after reconnecting <span aria-hidden="true">→</span></button>
-            <button id="restart-session" class="secondary-button">Start a fresh session</button>
-            <button id="exit-failed-session" class="text-button">Return to start screen</button>
+            <button id="continue-session" class="primary-button">Continue</button>
+            <button id="restart-session" class="secondary-button">Start over</button>
+            <button id="exit-failed-session" class="text-button">Back to home</button>
           </div>
         </div>
       </section>
       <section id="view-result" class="view view-result hidden">
         <div class="result-preview">
           <div class="result-strip-frame">
-            <img id="final-photo" class="final-photo hidden" alt="Your finished photo strip" />
-            <div id="final-photo-placeholder" class="final-photo-placeholder"><div class="placeholder-text">Preparing your strip…</div></div>
+            <img id="final-photo" class="final-photo hidden" alt="Finished photo strip" />
+            <div id="final-photo-placeholder" class="final-photo-placeholder"><div class="placeholder-text">Rendering…</div></div>
           </div>
         </div>
         <div class="result-copy">
-          <div id="result-eyebrow" class="eyebrow accent">THAT'S A WRAP</div>
-          <h2>Your photo is <span>ready.</span></h2>
-          <p id="result-message">Your photo strip has been saved locally.</p>
+          <div id="result-eyebrow" class="eyebrow">COMPLETE</div>
+          <h2>Photo saved</h2>
+          <p id="result-message">Your photo strip is ready.</p>
           <div id="result-saved-badge" class="result-saved-badge">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
-            <span id="result-output-path">Saved on this booth</span>
+            <span id="result-output-path">Saved locally on this booth</span>
           </div>
+          <ul id="result-target-status" class="result-target-status hidden" aria-label="Photo delivery status"></ul>
           <p id="retry-error" class="settings-warning hidden" role="alert"></p>
           <div class="result-actions">
-            <button id="retry-save" class="secondary-button hidden" type="button">Retry local save</button>
-            <button id="new-session" class="primary-button">Done <span aria-hidden="true">→</span></button>
+            <button id="retry-save" class="secondary-button hidden" type="button">Retry save</button>
+            <button id="new-session" class="primary-button">Done</button>
           </div>
         </div>
       </section>
@@ -420,7 +519,7 @@ root.innerHTML = `
 `;
 
 const byId = (id) => document.getElementById(id);
-const views = ['idle', 'capture', 'failed', 'result', 'settings'];
+const views = ['idle', 'capture', 'editing', 'failed', 'result', 'settings'];
 function showView(name) {
   appState.currentView = name;
   for (const view of views) byId(`view-${view}`).classList.toggle('hidden', view !== name);
@@ -528,6 +627,9 @@ window.addEventListener('keydown', async (event) => {
 
 function updateCameraPreviewStatus(status) {
   if (!status) return;
+  if (status.state === 'starting' && appState.preview.state === 'ready') {
+    return;
+  }
   appState.preview.state = status.state || 'unavailable';
   refreshPreviewTelemetry();
   const label = byId('idle-preview-status');
@@ -535,29 +637,35 @@ function updateCameraPreviewStatus(status) {
   const placeholder = byId('idle-camera-placeholder');
   const image = byId('idle-camera-preview');
   if (status.state === 'ready') {
-    label.textContent = 'LIVE CAMERA PREVIEW';
+    label.textContent = 'LIVE';
     label.classList.add('hidden');
     retry.classList.add('hidden');
-    if (image.dataset.frameReady === 'true') {
+    if (image && image.dataset.frameReady === 'true' && placeholder) {
       placeholder.classList.add('hidden');
     }
     return;
   }
-  placeholder.classList.remove('hidden');
-  image.width = 0;
-  image.height = 0;
-  image.dataset.frameReady = 'false';
+  if (placeholder) placeholder.classList.remove('hidden');
+  if (image) {
+    image.width = 0;
+    image.height = 0;
+    image.dataset.frameReady = 'false';
+  }
   label.classList.remove('hidden');
   label.textContent = status.state === 'starting' ? 'Connecting to camera…'
     : status.state === 'reconnecting' ? 'Reconnecting camera…'
-    : status.state === 'disabled' ? 'Camera preview is disabled for this run.'
+    : status.state === 'disabled' ? 'Camera preview disabled.'
     : status.message || (status.state === 'stopping' ? 'Releasing camera…' : 'Camera preview unavailable.');
   retry.classList.toggle('hidden', !['unavailable', 'stalled'].includes(status.state));
 }
 
 function updateCameraPreviewFrame(frame) {
   if (!frame || !Number.isSafeInteger(frame.sequence) || !frame.data_url) return;
-  if (appState.currentView !== 'idle' || appState.preview.state !== 'ready') return;
+  if (appState.currentView !== 'idle') return;
+  if (appState.preview.state === 'starting') {
+    appState.preview.state = 'ready';
+  }
+  if (appState.preview.state !== 'ready') return;
 
   const receivedAt = performance.now();
   if (appState.preview.firstFrameAt === null) appState.preview.firstFrameAt = receivedAt;
@@ -571,6 +679,7 @@ function updateCameraPreviewFrame(frame) {
   const canvas = byId('idle-camera-preview');
   const stage = byId('idle-camera-preview-stage');
   const placeholder = byId('idle-camera-placeholder');
+  if (!canvas) return;
   appState.preview.lastSequence = frame.sequence;
 
   // Decode one JPEG into a temporary ImageBitmap, copy it into the single
@@ -616,8 +725,8 @@ function updateCameraPreviewFrame(frame) {
       bitmap = null;
       canvas.dataset.frameReady = 'true';
 
-      stage.classList.remove('hidden');
-      placeholder.classList.add('hidden');
+      if (stage) stage.classList.remove('hidden');
+      if (placeholder) placeholder.classList.add('hidden');
       byId('idle-preview-status').classList.add('hidden');
       byId('retry-camera-preview').classList.add('hidden');
 
@@ -709,15 +818,430 @@ function renderProgressDots(captured = 0, previews = [], total = appState.settin
   if (counter) counter.textContent = `Shot ${captured} / ${count}`;
 }
 
+function currentEditingFrame() {
+  const editing = appState.editing;
+  return editing.options?.frames?.find((frame) => frame.id === editing.frameID) || null;
+}
+
+function editingRecipe() {
+  const frame = currentEditingFrame();
+  if (!frame) return null;
+  return {
+    schema_version: 1,
+    selected_capture_ids: [...appState.editing.selectedCaptureIDs],
+    using_legacy_frame: Boolean(frame.using_legacy_frame),
+    ...(frame.using_legacy_frame ? {} : {
+      frame_package_id: frame.id,
+      frame_package_version: frame.version,
+    }),
+    frame_asset_file: frame.asset_file,
+    frame_definition_sha256: frame.definition_sha256,
+    frame_slot_count: frame.slot_count,
+    filter_preset_ids: appState.editing.filterID ? [appState.editing.filterID] : [],
+  };
+}
+
+function editingRecipeKey(recipe = editingRecipe()) {
+  return recipe ? JSON.stringify(recipe) : '';
+}
+
+function setEditingError(message) {
+  const node = byId('editing-error');
+  node.textContent = message || '';
+  node.classList.toggle('hidden', !message);
+}
+
+function renderEditingView() {
+  const editing = appState.editing;
+  const options = editing.options;
+  const photoGrid = byId('editing-photo-grid');
+  const frameList = byId('editing-frame-list');
+  const filterList = byId('editing-filter-list');
+  const previewImage = byId('editing-preview-image');
+  const previewPlaceholder = byId('editing-preview-placeholder');
+  const frame = currentEditingFrame();
+  const selected = new Set(editing.selectedCaptureIDs);
+  const busy = editing.busy || editing.loading;
+  photoGrid.replaceChildren();
+  frameList.replaceChildren();
+  filterList.replaceChildren();
+
+  if (editing.loading || !options) {
+    previewImage.removeAttribute('src');
+    previewImage.classList.add('hidden');
+    previewPlaceholder.classList.remove('hidden');
+    byId('editing-description').textContent = 'Preparing your saved photos?';
+    byId('editing-gallery-count').textContent = '';
+    byId('editing-selection-count').textContent = '?';
+    byId('editing-preview-status').textContent = 'Checking your photos and available frames.';
+    byId('editing-preview-button').disabled = true;
+    byId('editing-confirm-button').disabled = true;
+    return;
+  }
+
+  byId('editing-description').textContent = options.frozen
+    ? 'Your confirmed selection is preserved. Preview and retry the same selection to finish saving.'
+    : 'Choose the photos and frame you want. Your original photos stay unchanged.';
+  byId('editing-gallery-count').textContent = options.captures.length + ' photos';
+  byId('editing-selection-count').textContent = editing.selectedCaptureIDs.length + ' / ' + (frame ? frame.slot_count : 0);
+
+  for (const photo of options.captures) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'editing-photo-card' + (selected.has(photo.id) ? ' is-selected' : '');
+    button.dataset.photoId = photo.id;
+    button.disabled = busy || options.frozen;
+    button.setAttribute('aria-pressed', selected.has(photo.id) ? 'true' : 'false');
+    button.setAttribute('aria-label', 'Photo ' + photo.index + (selected.has(photo.id) ? ', selected' : ''));
+    const image = document.createElement('img');
+    const capturePreview = appState.session?.capture_previews?.[photo.index - 1] || '';
+    if (capturePreview) image.src = capturePreview;
+    image.alt = 'Captured photo ' + photo.index;
+    const number = document.createElement('span');
+    number.className = 'editing-photo-number';
+    number.textContent = selected.has(photo.id) ? String(editing.selectedCaptureIDs.indexOf(photo.id) + 1) : String(photo.index);
+    const state = document.createElement('span');
+    state.className = 'editing-photo-state';
+    state.textContent = selected.has(photo.id) ? 'Selected' : 'Select';
+    button.append(image, number, state);
+    photoGrid.append(button);
+  }
+
+  const filterOptions = [{ id: '', name: 'Original' }, ...(options.filters || [])];
+  for (const option of filterOptions) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'editing-filter-option' + (option.id === editing.filterID ? ' is-selected' : '');
+    button.dataset.filterId = option.id;
+    button.disabled = busy || options.frozen;
+    button.setAttribute('aria-pressed', option.id === editing.filterID ? 'true' : 'false');
+    button.textContent = option.name;
+    filterList.append(button);
+  }
+
+  for (const option of options.frames) {
+    const button = document.createElement('button');
+    const compatible = options.captures.length >= option.slot_count;
+    button.type = 'button';
+    button.className = 'editing-frame-option' + (option.id === editing.frameID ? ' is-selected' : '');
+    button.dataset.frameId = option.id;
+    button.disabled = busy || options.frozen || !compatible;
+    button.setAttribute('aria-pressed', option.id === editing.frameID ? 'true' : 'false');
+    const title = document.createElement('strong');
+    title.textContent = option.name;
+    const meta = document.createElement('span');
+    meta.textContent = option.slot_count + ' photo slots' + (option.version ? ' ? v' + option.version : '');
+    const note = document.createElement('small');
+    note.textContent = compatible
+      ? option.canvas_width + ' ? ' + option.canvas_height
+      : 'Needs ' + option.slot_count + ' photos; only ' + options.captures.length + ' available';
+    button.append(title, meta, note);
+    frameList.append(button);
+  }
+
+  const recipe = editingRecipe();
+  const exactSelection = Boolean(frame && recipe && recipe.selected_capture_ids.length === frame.slot_count);
+  const previewMatches = exactSelection && editing.preview && editing.previewRecipeKey === editingRecipeKey(recipe);
+  if (previewMatches) {
+    previewImage.src = editing.preview.data_url;
+    previewImage.classList.remove('hidden');
+    previewPlaceholder.classList.add('hidden');
+    byId('editing-preview-status').textContent = 'Your preview is ready. Size: ' + editing.preview.width + ' x ' + editing.preview.height + ' px. Nothing has been saved yet.';
+  } else {
+    previewImage.removeAttribute('src');
+    previewImage.classList.add('hidden');
+    previewPlaceholder.classList.remove('hidden');
+    byId('editing-preview-status').textContent = exactSelection
+      ? 'Preview your current selection before confirming.'
+      : 'Select exactly ' + (frame ? frame.slot_count : 0) + ' photos for this frame.';
+  }
+  byId('editing-preview-button').disabled = busy || !exactSelection;
+  byId('editing-preview-button').textContent = busy && !previewMatches ? 'Preparing preview?' : 'Preview selection';
+  byId('editing-confirm-button').disabled = busy || !previewMatches;
+  byId('editing-confirm-button').textContent = busy ? 'Saving your photo?' : 'Confirm & save';
+  if (options.frozen) {
+    for (const button of photoGrid.querySelectorAll('button')) button.disabled = true;
+    for (const button of frameList.querySelectorAll('button')) button.disabled = true;
+  }
+}
+
+async function loadEditingOptions(force = false) {
+  const token = appState.session?.token || '';
+  if (!token) return;
+  const editing = appState.editing;
+  if (editing.loading || (!force && editing.options && editing.token === token)) {
+    renderEditingView();
+    return;
+  }
+  if (editing.token !== token) {
+    Object.assign(editing, {
+      token, options: null, frameID: '', filterID: '', selectedCaptureIDs: [],
+      preview: null, previewRecipeKey: '', error: '',
+    });
+  }
+  editing.loading = true;
+  editing.error = '';
+  setEditingError('');
+  renderEditingView();
+  try {
+    const options = await GetPhotoSessionEditingOptions(token);
+    const previews = appState.session?.capture_previews || [];
+    if (previews.length < options.captures.length ||
+        options.captures.some((photo) => !previews[photo.index - 1])) {
+      throw new Error('one or more original photo previews are unavailable');
+    }
+    editing.options = options;
+    if (options.frozen && options.frozen_recipe) {
+      editing.frameID = options.frozen_recipe.using_legacy_frame
+        ? 'legacy-default' : options.frozen_recipe.frame_package_id;
+      editing.selectedCaptureIDs = [...options.frozen_recipe.selected_capture_ids];
+      editing.filterID = options.frozen_recipe.filter_preset_ids?.[0] || '';
+    } else {
+      editing.frameID = options.default_frame_id;
+      editing.filterID = options.default_filter_id || '';
+      const frame = options.frames.find((item) => item.id === editing.frameID);
+      editing.selectedCaptureIDs = options.captures.slice(0, frame ? frame.slot_count : 0).map((item) => item.id);
+    }
+  } catch (error) {
+    editing.error = 'Your photos or frame settings could not be loaded safely. Please ask the booth operator for help.';
+    setEditingError(editing.error);
+  } finally {
+    editing.loading = false;
+    renderEditingView();
+  }
+}
+
+function chooseEditingFrame(frameID) {
+  const editing = appState.editing;
+  if (editing.busy || editing.options?.frozen) return;
+  const frame = editing.options?.frames?.find((item) => item.id === frameID);
+  if (!frame || editing.options.captures.length < frame.slot_count) return;
+  editing.frameID = frameID;
+  const retained = editing.selectedCaptureIDs.slice(0, frame.slot_count);
+  for (const photo of editing.options.captures) {
+    if (retained.length >= frame.slot_count) break;
+    if (!retained.includes(photo.id)) retained.push(photo.id);
+  }
+  editing.selectedCaptureIDs = retained;
+  editing.preview = null;
+  editing.previewRecipeKey = '';
+  setEditingError('');
+  renderEditingView();
+}
+
+function chooseEditingFilter(filterID) {
+  const editing = appState.editing;
+  if (editing.busy || editing.options?.frozen) return;
+  if (filterID && !(editing.options?.filters || []).some((item) => item.id === filterID)) return;
+  editing.filterID = filterID;
+  editing.preview = null;
+  editing.previewRecipeKey = '';
+  setEditingError('');
+  renderEditingView();
+}
+
+function toggleEditingPhoto(photoID) {
+  const editing = appState.editing;
+  const frame = currentEditingFrame();
+  if (editing.busy || editing.options?.frozen || !frame) return;
+  const selected = [...editing.selectedCaptureIDs];
+  const index = selected.indexOf(photoID);
+  if (index >= 0) {
+    selected.splice(index, 1);
+  } else {
+    if (selected.length >= frame.slot_count) {
+      showToast('This frame uses ' + frame.slot_count + ' photos. Remove a photo before choosing another.');
+      return;
+    }
+    selected.push(photoID);
+  }
+  editing.selectedCaptureIDs = selected;
+  editing.preview = null;
+  editing.previewRecipeKey = '';
+  setEditingError('');
+  renderEditingView();
+}
+
+async function previewEditingSelection() {
+  const editing = appState.editing;
+  const recipe = editingRecipe();
+  if (!recipe || recipe.selected_capture_ids.length !== recipe.frame_slot_count || editing.busy) return;
+  editing.busy = true;
+  editing.preview = null;
+  editing.previewRecipeKey = '';
+  setEditingError('');
+  renderEditingView();
+  try {
+    const preview = await PreviewPhotoSessionEdit(appState.session.token, recipe);
+    editing.preview = preview;
+    editing.previewRecipeKey = editingRecipeKey(recipe);
+  } catch (error) {
+    setEditingError('We could not create this preview. Check your photo selection and ask the booth operator if the problem continues.');
+  } finally {
+    editing.busy = false;
+    renderEditingView();
+  }
+}
+
+async function confirmEditingSelection() {
+  const editing = appState.editing;
+  const recipe = editingRecipe();
+  if (!recipe || editing.busy || editing.previewRecipeKey !== editingRecipeKey(recipe)) return;
+  editing.busy = true;
+  setEditingError('');
+  renderEditingView();
+  try {
+    const finalized = await ConfirmPhotoSessionEdit(appState.session.token, recipe);
+    editing.busy = false;
+    updatePhotoSession(finalized);
+  } catch (error) {
+    try {
+      updatePhotoSession(await CurrentPhotoSession());
+      await loadEditingOptions(true);
+    } catch {}
+    editing.busy = false;
+    setEditingError('Your photos are still safe. If your selection was already confirmed, the same selection is preserved and can be retried.');
+    renderEditingView();
+  }
+}
+
+function updateSessionCameraPreviewFrame(frame) {
+  if (!frame || !Number.isSafeInteger(frame.sequence) || !frame.data_url || frame.sequence <= appState.sessionPreview.sequence) return;
+  appState.sessionPreview.sequence = frame.sequence;
+  appState.sessionPreview.latest = frame;
+  if (appState.sessionPreview.decoding) return;
+  appState.sessionPreview.decoding = true;
+  void (async () => {
+    try {
+      while (appState.sessionPreview.latest && appState.currentView === 'capture') {
+        const next = appState.sessionPreview.latest;
+        appState.sessionPreview.latest = null;
+        const prefix = 'data:image/jpeg;base64,';
+        if (!next.data_url.startsWith(prefix) || typeof createImageBitmap !== 'function') continue;
+        const binary = atob(next.data_url.slice(prefix.length));
+        const bytes = new Uint8Array(binary.length);
+        for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+        const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
+        try {
+          if (appState.currentView !== 'capture') continue;
+          const canvas = byId('session-camera-preview');
+          if (canvas.width !== bitmap.width || canvas.height !== bitmap.height) {
+            canvas.width = bitmap.width;
+            canvas.height = bitmap.height;
+          }
+          const context = canvas.getContext('2d', { alpha: false, desynchronized: true });
+          if (context) context.drawImage(bitmap, 0, 0, bitmap.width, bitmap.height);
+          canvas.dataset.frameReady = 'true';
+          byId('camera-placeholder').classList.add('hidden');
+        } finally {
+          bitmap.close();
+        }
+      }
+    } catch (error) {
+      console.warn('Session camera preview frame could not be decoded:', error);
+    } finally {
+      appState.sessionPreview.decoding = false;
+      if (appState.sessionPreview.latest && appState.currentView === 'capture') {
+        updateSessionCameraPreviewFrame(appState.sessionPreview.latest);
+      }
+    }
+  })();
+}
+function renderCustomerOutputTargets(targets) {
+  const list = byId('result-target-status');
+  list.replaceChildren();
+  const entries = Array.isArray(targets) ? targets : [];
+  for (const target of entries) {
+    let label = '';
+    let detail = '';
+    let state = 'neutral';
+    if (target.name === 'local-storage') {
+      label = 'Local copy';
+      if (target.status === 'succeeded') {
+        detail = 'Saved on this booth.';
+        state = 'success';
+      } else if (['failed', 'cancelled', 'timed_out'].includes(target.status)) {
+        detail = 'Could not save locally. The booth operator can retry without taking the photos again.';
+        state = 'warning';
+      }
+    } else if (target.name === 'printer') {
+      label = 'Printer';
+      if (target.status === 'queued') {
+        detail = 'The print job was sent to the printer queue. Paper output is not yet confirmed.';
+        state = 'success';
+      } else if (['failed', 'cancelled', 'timed_out'].includes(target.status)) {
+        detail = 'The print could not be confirmed. Please ask the booth operator for help.';
+        state = 'warning';
+      }
+    }
+    if (!label || !detail) continue;
+    const item = document.createElement('li');
+    item.className = `result-target-${state}`;
+    const title = document.createElement('strong');
+    title.textContent = label;
+    const description = document.createElement('span');
+    description.textContent = detail;
+    item.append(title, description);
+    list.append(item);
+  }
+  list.classList.toggle('hidden', list.children.length === 0);
+}
+
 function updatePhotoSession(session) {
   if (!session) return;
+  if (appState.session?.token !== session.token) {
+    appState.sessionPreview.sequence = 0;
+    appState.sessionPreview.latest = null;
+    const previewCanvas = byId('session-camera-preview');
+    if (previewCanvas) {
+      previewCanvas.width = 0;
+      previewCanvas.height = 0;
+      previewCanvas.dataset.frameReady = 'false';
+    }
+    byId('camera-placeholder')?.classList.remove('hidden');
+  }
   appState.session = session;
   const captured = session.captured || 0;
   const previews = session.capture_previews || [];
   const totalCount = session.total || appState.settings?.shot_count || 3;
   renderProgressDots(captured, previews, totalCount);
+  if (session.state === 'editing' || session.state === 'rendering') {
+    showView('editing');
+    if (session.state === 'rendering') {
+      appState.editing.busy = true;
+      byId('editing-preview-status').textContent = session.message || 'Rendering your confirmed photo?';
+      renderEditingView();
+    } else {
+      appState.editing.busy = false;
+      void loadEditingOptions();
+    }
+    return;
+  }
   byId('camera-mode-label').textContent = session.demo_mode ? 'DEMO CAMERA' : 'WEBCAM';
   byId('capture-message').textContent = session.message || 'Preparing session…';
+  const timedActive = Boolean(session.timed_photo_session);
+  const outputEditing = appState.customerFlow?.output_editing !== false;
+  byId('timed-controls').classList.toggle('hidden', !timedActive);
+  byId('cancel-session').classList.toggle('hidden', timedActive);
+  byId('trigger-photo').disabled = !timedActive || session.state !== 'capturing' || captured >= totalCount || Number(session.timer_remaining_seconds) <= 0 || Number(session.countdown_seconds) > 0;
+  // Mirror the backend rule: without editing, every configured capture is required.
+  byId('end-photo-session').disabled = !timedActive || session.state !== 'capturing' || Number(session.timer_remaining_seconds) <= 0 || (!outputEditing && captured < totalCount);
+  const guidance = byId('capture-mode-guidance');
+  if (timedActive) {
+    const remaining = Math.max(0, Number(session.timer_remaining_seconds) || 0);
+    byId('timed-session-status').textContent = `Time remaining: ${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')} ? ${captured}/${totalCount} photos`;
+    guidance.textContent = captured >= totalCount
+      ? 'You have taken all available photos. Finish the session when ready.'
+      : outputEditing
+        ? 'Tap Take photo whenever you are ready. You can finish early and choose your favourites.'
+        : 'Tap Take photo whenever you are ready. Capture all photos before finishing.';
+  } else {
+    guidance.textContent = captured >= totalCount
+      ? 'All photos captured. Preparing your photo automatically.'
+      : session.state === 'capturing'
+        ? `Automatic capture is in progress. Please stay ready for each photo (${captured} of ${totalCount}).`
+        : `Preparing automatic capture of ${totalCount} photos.`;
+  }
   const countdownEl = byId('countdown');
   countdownEl.classList.remove('countdown-done');
   const seconds = Number(session.countdown_seconds) || 0;
@@ -729,27 +1253,35 @@ function updatePhotoSession(session) {
   }
 
   const latestPreview = captured > 0 ? previews[captured - 1] : '';
-  byId('camera-shot-preview').classList.toggle('hidden', !latestPreview);
-  byId('camera-placeholder').classList.toggle('hidden', Boolean(latestPreview));
-  if (latestPreview) byId('camera-shot-preview').src = latestPreview;
+  if (latestPreview && byId('camera-shot-preview').dataset.shotCount !== String(captured)) {
+    const still = byId('camera-shot-preview');
+    still.dataset.shotCount = String(captured);
+    still.src = latestPreview;
+    still.classList.remove('hidden');
+    window.setTimeout(() => still.classList.add('hidden'), 650);
+  }
+  if (byId('session-camera-preview').dataset.frameReady === 'true') {
+    byId('camera-placeholder').classList.add('hidden');
+  }
 
   const outputNeedsRetry = Boolean(session.output_retry_available);
 
   if (session.state === 'completed' || session.state === 'partial_success' || outputNeedsRetry) {
     const retrying = Boolean(session.output_retrying);
     const saved = Boolean(session.output_saved);
-    byId('result-eyebrow').textContent = saved ? "THAT'S A WRAP" : 'ALMOST THERE';
+    byId('result-eyebrow').textContent = saved ? 'COMPLETE' : (outputNeedsRetry ? 'SAVE FAILED' : 'COMPLETE');
     byId('result-message').textContent = session.message || 'Your photo strip is ready.';
     const badge = byId('result-saved-badge');
     const pathText = byId('result-output-path');
     if (saved) {
-      pathText.textContent = 'Saved on this booth';
+      pathText.textContent = 'Saved locally on this booth';
     } else if (outputNeedsRetry) {
-      pathText.textContent = 'Saved locally, but the photo needs a retry.';
+      pathText.textContent = 'Local save needs retry';
     } else {
-      pathText.textContent = 'Saved locally.';
+      pathText.textContent = 'Saved locally';
     }
     if (badge) badge.classList.remove('hidden');
+    renderCustomerOutputTargets(session.output_targets);
     byId('retry-save').classList.toggle('hidden', !outputNeedsRetry);
     byId('retry-save').disabled = retrying;
     byId('retry-save').textContent = retrying ? 'Saving…' : 'Retry local save';
@@ -762,6 +1294,7 @@ function updatePhotoSession(session) {
   }
 
   byId('retry-save').classList.add('hidden');
+  renderCustomerOutputTargets([]);
   byId('new-session').disabled = false;
   if (session.state === 'failed' || session.state === 'timed_out') {
     byId('failure-message').textContent = session.message || 'The session failed. Please ask the booth operator for help.';
@@ -847,7 +1380,11 @@ function renderRecoveryPanel(items = appState.recoveryItems) {
           ? 'LOCAL SAVE PENDING'
           : item.status === 'finalized'
             ? 'PHOTO SAVED'
-            : 'INSPECT ONLY';
+            : item.status === 'editing_pending'
+              ? 'CUSTOMER EDIT PENDING'
+              : item.status === 'timed_session_interrupted'
+                ? 'TIMED SESSION INTERRUPTED'
+                : 'INSPECT ONLY';
     }
     header.append(title, status);
 
@@ -862,6 +1399,10 @@ function renderRecoveryPanel(items = appState.recoveryItems) {
       summary.textContent = `All ${expected} photos and the rendered image are preserved. Retry only the local save; no camera or re-render is needed.`;
     } else if (item.status === 'finalized') {
       summary.textContent = 'The local photo was saved. Review the printer information below; a queued job is not confirmation that paper was produced.';
+    } else if (item.status === 'editing_pending') {
+      summary.textContent = 'All ' + expected + ' captured photos are preserved. Continue editing restores the customer gallery without reopening the camera, rendering or publishing output.';
+    } else if (item.status === 'timed_session_interrupted') {
+      summary.textContent = completed + ' committed photos are preserved. Recovering them closes the interrupted timer permanently and opens the gallery; no camera, new capture, render or output will start.';
     } else {
       summary.textContent = item.reason || 'This session is not safe to resume automatically. Its original files have been left untouched.';
     }
@@ -1021,6 +1562,21 @@ function renderRecoveryPanel(items = appState.recoveryItems) {
       }));
     }
 
+    if (item.status === 'editing_pending' || item.status === 'timed_session_interrupted') {
+      actions.append(recoveryActionButton(item.status === 'timed_session_interrupted' ? 'Recover saved photos' : 'Continue editing', 'recovery-primary-button', async (event) => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+          const resumed = await ContinueRecoveredPhotoEditing(item.session_id);
+          appState.recoveryItems = appState.recoveryItems.filter((entry) => entry.session_id !== item.session_id);
+          renderRecoveryPanel();
+          updatePhotoSession(resumed);
+        } catch (error) {
+          button.disabled = false;
+          showToast('Could not restore this editing session. The original photos were left unchanged.');
+        }
+      }));
+    }
     if (item.status === 'resume_available') {
       actions.append(recoveryActionButton('Continue session', 'recovery-primary-button', async (event) => {
         const button = event.currentTarget;
@@ -1102,6 +1658,65 @@ async function refreshRecoveryItems() {
   }
 }
 
+function renderExportablePhotos(items = appState.exportablePhotos) {
+  const list = byId('export-list');
+  list.replaceChildren();
+  if (!items.length) {
+    const empty = document.createElement('p');
+    empty.className = 'recovery-panel-note';
+    empty.textContent = 'No finalized local photos are available to export yet.';
+    list.append(empty);
+    return;
+  }
+  for (const item of items) {
+    const card = document.createElement('article');
+    card.className = 'recovery-card';
+    const header = document.createElement('div');
+    header.className = 'recovery-card-header';
+    const title = document.createElement('strong');
+    title.textContent = `Session ${String(item.session_id || '').slice(0, 8)}…`;
+    const status = document.createElement('span');
+    status.className = 'recovery-status recovery-status-resume_available';
+    status.textContent = 'LOCAL JPEG';
+    header.append(title, status);
+    const summary = document.createElement('p');
+    const savedAt = item.saved_at ? new Date(item.saved_at).toLocaleString() : 'Saved time unavailable';
+    summary.textContent = `${formatRetentionBytes(Number(item.size_bytes) || 0)} · ${savedAt}`;
+    const sessionID = document.createElement('code');
+    sessionID.textContent = item.session_id || '';
+    const actions = document.createElement('div');
+    actions.className = 'recovery-card-actions';
+    const button = recoveryActionButton('Export JPEG', 'secondary-button', () => exportSavedPhoto(item, button));
+    actions.append(button);
+    card.append(header, summary, sessionID, actions);
+    list.append(card);
+  }
+}
+
+async function refreshExportablePhotos() {
+  try {
+    appState.exportablePhotos = await ListExportablePhotos();
+    renderExportablePhotos();
+  } catch (error) {
+    appState.exportablePhotos = [];
+    renderExportablePhotos();
+    showToast(`Saved photos could not be listed safely: ${error}`);
+  }
+}
+
+async function exportSavedPhoto(item, button) {
+  if (!item?.session_id || button.disabled) return;
+  button.disabled = true;
+  try {
+    const destination = await ExportPhoto(item.session_id);
+    if (destination) showToast('Finalized JPEG exported. The local saved photo was left unchanged.');
+  } catch (error) {
+    showToast(`JPEG export failed: ${error}`);
+  } finally {
+    button.disabled = false;
+  }
+}
+
 function setSettingsWarning(message) {
   const warning = byId('settings-warning');
   warning.textContent = message || '';
@@ -1116,6 +1731,22 @@ function populateSettingsForm(settings) {
   byId('settings-session-retention').value = String(settings.session_retention_days || 0);
   byId('settings-output-retention').value = String(settings.output_retention_days || 0);
   byId('settings-frame-path').value = settings.frame_path || '';
+  const modules = settings.modules || {};
+  byId('module-payment-enabled').checked = Boolean(modules.payment?.enabled);
+  byId('module-photo-session-enabled').checked = modules.photo_session?.enabled !== false;
+  byId('module-output-editing-enabled').checked = modules.output_editing?.enabled !== false;
+  byId('module-save-export-enabled').checked = modules.save_export?.enabled !== false;
+  for (const id of ['module-payment-enabled', 'module-photo-session-enabled', 'module-output-editing-enabled', 'module-save-export-enabled']) {
+    const input = byId(id);
+    input.nextElementSibling.textContent = input.checked ? 'ON' : 'OFF';
+  }
+  const templateSelect = byId('settings-frame-template');
+  templateSelect.replaceChildren(new Option('Choose a built-in frame template?', ''));
+  for (const template of settings.frame_templates || []) {
+    templateSelect.add(new Option(template.name + ' ? ' + template.slot_count + ' photos', template.path));
+  }
+  templateSelect.value = (settings.frame_templates || []).some((item) => item.path === settings.frame_path)
+    ? settings.frame_path : '';
   byId('settings-config-path').textContent = settings.config_path || 'Local station config';
   setSettingsWarning(settings.load_warning || '');
   const homeWarning = byId('home-settings-warning');
@@ -1527,6 +2158,7 @@ async function openSettings() {
     populateSettingsForm(settings);
     await refreshFramePackageState();
     await refreshRecoveryItems();
+    await refreshExportablePhotos();
     showView('settings');
     if (appState.bridge?.os === 'windows') {
       await refreshSmbAdminState();
@@ -1564,8 +2196,15 @@ async function saveSettings() {
       session_retention_days: Number(byId('settings-session-retention').value),
       output_retention_days: Number(byId('settings-output-retention').value),
       frame_path: byId('settings-frame-path').value.trim(),
+      modules: {
+        payment: { enabled: byId('module-payment-enabled').checked },
+        photo_session: { enabled: byId('module-photo-session-enabled').checked },
+        output_editing: { enabled: byId('module-output-editing-enabled').checked },
+        save_export: { enabled: byId('module-save-export-enabled').checked },
+      },
     });
     populateSettingsForm(saved);
+    await refreshCustomerReady();
     appState.retentionPreview = null;
     byId('retention-preview').classList.add('hidden');
     setRetentionWarning('');
@@ -1946,7 +2585,7 @@ async function uninstallFramePackage(item) {
 async function activateFramePackage(item) {
   if (appState.packageBusy || item.is_active) return;
   const approved = window.confirm(
-    `Activate “${item.name}” version ${item.package_version}?\n\nThe shot count will change to ${item.slot_count}, and the current frame will be saved for rollback.`
+    `Activate “${item.name}” version ${item.package_version}?\n\nThe frame requires ${item.slot_count} selected photos. Your capture quota stays unchanged, and the current frame will be saved for rollback.`
   );
   if (!approved) return;
   setPackageBusy(true);
@@ -1992,6 +2631,33 @@ async function rollbackActiveFrame() {
   }
 }
 
+function renderCustomerReady(config) {
+  if (!config) return;
+  appState.customerFlow = config;
+  const count = Number(config.photo_count) || 3;
+  byId('customer-ready-title').textContent = 'Ready for your photos';
+  const steps = [
+    `${count} ${count === 1 ? 'photo' : 'photos'}`,
+    config.timed_photo_session ? 'Take each photo when you are ready' : 'Photos are captured automatically',
+    config.output_editing ? 'Choose your favourites and a frame' : 'Your frame is prepared automatically',
+    config.local_save ? 'Saved on this booth' : '',
+  ].filter(Boolean);
+  byId('customer-ready-details').textContent = steps.join('  ?  ');
+  byId('start-session').textContent = 'Start photo session';
+  byId('start-session').disabled = false;
+}
+
+async function refreshCustomerReady() {
+  try {
+    renderCustomerReady(await GetCustomerFlowConfig());
+  } catch (error) {
+    byId('customer-ready-title').textContent = 'Photo booth is not ready';
+    byId('customer-ready-details').textContent = 'Please ask the booth operator to check the station settings.';
+    byId('start-session').disabled = true;
+    console.error('Could not load customer flow configuration:', error);
+  }
+}
+
 async function startPhotoSession(demo = false) {
   try {
     const session = demo ? await StartDemoPhotoSession() : await StartPhotoSession();
@@ -2017,6 +2683,31 @@ async function restartPhotoSession() {
     updatePhotoSession(await RestartPhotoSession(appState.session.token));
   } catch (error) {
     showToast(`Could not start a fresh session: ${error}`);
+  }
+}
+
+async function triggerTimedPhoto(event) {
+  if (!appState.session?.token) return;
+  const source = event?.pointerType === 'touch' ? 'touch' : 'mouse';
+  const button = byId('trigger-photo');
+  button.disabled = true;
+  try {
+    await TriggerPhotoCapture(appState.session.token, source);
+  } catch (error) {
+    showToast(`Could not take a photo: ${error}`);
+    updatePhotoSession(await CurrentPhotoSession());
+  }
+}
+
+async function finishTimedPhotoSession() {
+  if (!appState.session?.token) return;
+  byId('end-photo-session').disabled = true;
+  try {
+    await EndPhotoSession(appState.session.token);
+    byId('capture-message').textContent = 'Finishing your session. Preparing your photos…';
+  } catch (error) {
+    showToast(`Could not finish the session: ${error}`);
+    updatePhotoSession(await CurrentPhotoSession());
   }
 }
 
@@ -2065,16 +2756,33 @@ async function retryPhotoOutput() {
 byId('start-session').addEventListener('click', () => startPhotoSession(false));
 byId('start-demo-session').addEventListener('click', () => startPhotoSession(true));
 byId('cancel-session').addEventListener('click', cancelPhotoSession);
+byId('trigger-photo').addEventListener('click', triggerTimedPhoto);
+byId('end-photo-session').addEventListener('click', finishTimedPhotoSession);
 byId('continue-session').addEventListener('click', continuePhotoSession);
 byId('restart-session').addEventListener('click', restartPhotoSession);
 byId('exit-failed-session').addEventListener('click', dismissPhotoSession);
 byId('retry-save').addEventListener('click', retryPhotoOutput);
 byId('new-session').addEventListener('click', dismissPhotoSession);
+byId('editing-photo-grid').addEventListener('click', (event) => {
+  const button = event.target.closest('button[data-photo-id]');
+  if (button) toggleEditingPhoto(button.dataset.photoId);
+});
+byId('editing-frame-list').addEventListener('click', (event) => {
+  const button = event.target.closest('button[data-frame-id]');
+  if (button) chooseEditingFrame(button.dataset.frameId);
+});
+byId('editing-filter-list').addEventListener('click', (event) => {
+  const button = event.target.closest('button[data-filter-id]');
+  if (button) chooseEditingFilter(button.dataset.filterId || '');
+});
+byId('editing-preview-button').addEventListener('click', previewEditingSelection);
+byId('editing-confirm-button').addEventListener('click', confirmEditingSelection);
 byId('operator-entry-gesture').addEventListener('click', handleOperatorEntryGesture);
 byId('operator-auth-cancel').addEventListener('click', closeOperatorLogin);
 byId('operator-auth-submit').addEventListener('click', submitOperatorLogin);
 byId('operator-exit-app').addEventListener('click', exitPhotoBooth);
 byId('change-operator-pin').addEventListener('click', changeOperatorPIN);
+byId('refresh-export-list').addEventListener('click', refreshExportablePhotos);
 byId('operator-keypad').addEventListener('click', (event) => {
   const button = event.target.closest('button');
   if (!button) return;
@@ -2091,6 +2799,15 @@ byId('operator-keypad').addEventListener('click', (event) => {
   }
 });
 byId('browse-frame').addEventListener('click', browseFrameConfig);
+byId('settings-frame-template').addEventListener('change', (event) => {
+  if (event.target.value) {
+    byId('settings-frame-path').value = event.target.value;
+    showToast('Frame template selected. Save settings to activate it.');
+  }
+});
+for (const id of ['module-payment-enabled', 'module-photo-session-enabled', 'module-output-editing-enabled', 'module-save-export-enabled']) {
+  byId(id).addEventListener('change', (event) => { event.target.nextElementSibling.textContent = event.target.checked ? 'ON' : 'OFF'; });
+}
 byId('save-settings').addEventListener('click', saveSettings);
 byId('cancel-settings').addEventListener('click', cancelSettings);
 byId('refresh-smb-admin').addEventListener('click', refreshSmbAdminState);
@@ -2125,12 +2842,14 @@ EventsOn('photo-session', updatePhotoSession);
 EventsOn('operator-mode-locked', handleOperatorModeLocked);
 EventsOn('camera-preview-status', updateCameraPreviewStatus);
 EventsOn('camera-preview-frame', updateCameraPreviewFrame);
+EventsOn('photo-session-camera-preview-frame', updateSessionCameraPreviewFrame);
 byId('retry-camera-preview').addEventListener('click', ensureCameraPreview);
 
 (async () => {
   try {
     appState.benchmark = await IsBenchmarkMode();
     appState.bridge = await Ready();
+    await refreshCustomerReady();
     updateKioskMode(await IsKioskMode());
     updatePhotoSession(await CurrentPhotoSession());
     byId('startup-ms').textContent = `${appState.bridge.startup_to_ready_ms.toFixed(1)} ms`;

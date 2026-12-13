@@ -292,6 +292,7 @@ func inspectCandidate(root, id, kind string) (Candidate, bool, error) {
 	hasRendered, hasCaptures := false, false
 	var durableManifest *session.Manifest
 	hasFrameSnapshot := false
+	hasFramePackageSnapshots := false
 	add := func(name string, fileInfo os.FileInfo) {
 		addFingerprint(h, name, fileInfo)
 		if fileInfo.ModTime().After(candidate.LastModified) {
@@ -368,8 +369,20 @@ func inspectCandidate(root, id, kind string) (Candidate, bool, error) {
 					add(filepath.Join("captures", capture.Name()), captureInfo)
 				}
 			default:
+				if (session.IsFramePackageSnapshotName(entry.Name()) && item.Size() <= 1<<20 || session.IsFramePackageOverlaySnapshotName(entry.Name()) && item.Size() <= 4<<20) && item.Mode()&os.ModeSymlink == 0 && item.Mode().IsRegular() && item.Size() > 0 {
+					hasFramePackageSnapshots = true
+					add(entry.Name(), item)
+				} else {
+					safe = false
+				}
+			}
+		}
+		if hasFramePackageSnapshots || (durableManifest != nil && durableManifest.ProfileSnapshot != nil && !durableManifest.ProfileSnapshot.Frames.UsingLegacyFrame) {
+			if durableManifest == nil || session.ValidateFramePackageSnapshots(path, durableManifest.ProfileSnapshot) != nil {
 				safe = false
 			}
+		} else if hasFramePackageSnapshots && session.ValidateFramePackageSnapshots(path, nil) != nil {
+			safe = false
 		}
 	case KindOutput:
 		if len(entries) != 1 || entries[0].Name() != "photo.jpg" {
@@ -652,7 +665,13 @@ func removeCandidateUnderRoot(root *os.Root, id, kind string, expectedDir os.Fil
 				}
 				hasCaptures = true
 			default:
-				return fmt.Errorf("unexpected entry %q in session; refusing cleanup", entry.Name())
+				if session.IsFramePackageSnapshotName(entry.Name()) || session.IsFramePackageOverlaySnapshotName(entry.Name()) {
+					if _, err := addFile(relative, entry.Name(), true); err != nil {
+						return err
+					}
+				} else {
+					return fmt.Errorf("unexpected entry %q in session; refusing cleanup", entry.Name())
+				}
 			}
 		}
 		if !hasRendered || !hasCaptures {

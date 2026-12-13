@@ -199,7 +199,7 @@ try {
 
     $app = Start-Process -FilePath $exe -WorkingDirectory $exeWorkingDirectory -PassThru
     $window = Wait-Window $StartupTimeoutSeconds
-    Wait-Text 'Start with webcam' $true $StartupTimeoutSeconds
+    Wait-Text 'Take Photos' $true $StartupTimeoutSeconds
     $checks['fullscreen_on_start'] = Test-FillsPrimaryScreen
     if (!$checks['fullscreen_on_start']) {
         throw "Customer Mode did not start fullscreen. Bounds: $((Get-AppBounds | ConvertTo-Json -Compress))"
@@ -235,7 +235,7 @@ try {
 
     $app = Start-Process -FilePath $exe -ArgumentList @('--kiosk') -WorkingDirectory $exeWorkingDirectory -PassThru
     $window = Wait-Window $StartupTimeoutSeconds
-    Wait-Text 'Start with webcam' $true $StartupTimeoutSeconds
+    Wait-Text 'Take Photos' $true $StartupTimeoutSeconds
     $checks['process_restart_returns_customer_fullscreen'] = Test-FillsPrimaryScreen
     if (!$checks['process_restart_returns_customer_fullscreen']) {
         throw 'A new process did not return to fullscreen Customer Mode.'

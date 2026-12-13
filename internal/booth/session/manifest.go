@@ -25,11 +25,12 @@ const (
 	LegacyManifestVersion       = 1
 	PolicyManifestVersion       = 2
 	ManifestVersion             = 3
+	ModularManifestVersion      = 4
 	CaptureStagingDirectoryName = ".staging"
 	maxPrintAttempts            = 8
 	maxManifestBytes            = 64 << 10
 	maxRecoveryRootEntries      = 4096
-	maxSessionDirectoryEntries  = 5  // manifest, captures, optional frame snapshot, rendered.jpg and print lock
+	maxSessionDirectoryEntries  = 69 // manifest, captures, frame snapshot, rendered.jpg, print lock and up to 64 frame package assets
 	maxCaptureDirectoryEntries  = 13 // up to 12 committed captures plus .staging
 	maxCaptureStagingEntries    = 12
 	maxRecoveryJPEGBytes        = 40 << 20
@@ -42,38 +43,42 @@ type Phase string
 const (
 	PhasePreflight       Phase = "preflight"
 	PhaseCapturing       Phase = "capturing"
+	PhaseEditing         Phase = "editing"
 	PhaseRendered        Phase = "rendered"
 	PhaseOutputFinalized Phase = "output_finalized"
 )
 
 type Manifest struct {
-	Version               int               `json:"version"`
-	SessionID             string            `json:"session_id"`
-	Phase                 Phase             `json:"phase"`
-	ExpectedShots         int               `json:"expected_shots"`
-	CompletedShots        int               `json:"completed_shots"`
-	FrameConfigPath       string            `json:"frame_config_path"`
-	FrameConfigSHA256     string            `json:"frame_config_sha256"`
-	FrameSnapshotFile     string            `json:"frame_snapshot_file,omitempty"`
-	FrameSnapshotSHA256   string            `json:"frame_snapshot_sha256,omitempty"`
-	RunConfigFingerprint  string            `json:"run_config_fingerprint"`
-	ConfigSchemaVersion   int               `json:"config_schema_version"`
-	CameraProvider        string            `json:"camera_provider,omitempty"`
-	CameraDevice          string            `json:"camera_device,omitempty"`
-	CaptureWidth          int               `json:"capture_width,omitempty"`
-	CaptureHeight         int               `json:"capture_height,omitempty"`
-	CountdownMilliseconds int64             `json:"countdown_ms,omitempty"`
-	IntervalMilliseconds  int64             `json:"interval_ms,omitempty"`
-	DemoMode              bool              `json:"demo_mode,omitempty"`
-	MediaDeliveryMode     string            `json:"media_delivery_mode,omitempty"`
-	PaymentMode           string            `json:"payment_mode,omitempty"`
-	PrintAttempts         []PrintAttempt    `json:"print_attempts,omitempty"`
-	PrintResolutions      []PrintResolution `json:"print_resolutions,omitempty"`
-	CreatedAt             time.Time         `json:"created_at"`
-	UpdatedAt             time.Time         `json:"updated_at"`
-	RenderedAt            time.Time         `json:"rendered_at,omitempty"`
-	OutputFinalizedAt     time.Time         `json:"output_finalized_at,omitempty"`
-	OutputPath            string            `json:"output_path,omitempty"`
+	Version               int                          `json:"version"`
+	SessionID             string                       `json:"session_id"`
+	Phase                 Phase                        `json:"phase"`
+	ExpectedShots         int                          `json:"expected_shots"`
+	CompletedShots        int                          `json:"completed_shots"`
+	FrameConfigPath       string                       `json:"frame_config_path"`
+	FrameConfigSHA256     string                       `json:"frame_config_sha256"`
+	FrameSnapshotFile     string                       `json:"frame_snapshot_file,omitempty"`
+	FrameSnapshotSHA256   string                       `json:"frame_snapshot_sha256,omitempty"`
+	RunConfigFingerprint  string                       `json:"run_config_fingerprint"`
+	ConfigSchemaVersion   int                          `json:"config_schema_version"`
+	CameraProvider        string                       `json:"camera_provider,omitempty"`
+	CameraDevice          string                       `json:"camera_device,omitempty"`
+	CaptureWidth          int                          `json:"capture_width,omitempty"`
+	CaptureHeight         int                          `json:"capture_height,omitempty"`
+	CountdownMilliseconds int64                        `json:"countdown_ms,omitempty"`
+	IntervalMilliseconds  int64                        `json:"interval_ms,omitempty"`
+	DemoMode              bool                         `json:"demo_mode,omitempty"`
+	MediaDeliveryMode     string                       `json:"media_delivery_mode,omitempty"`
+	PaymentMode           string                       `json:"payment_mode,omitempty"`
+	PrintAttempts         []PrintAttempt               `json:"print_attempts,omitempty"`
+	PrintResolutions      []PrintResolution            `json:"print_resolutions,omitempty"`
+	CreatedAt             time.Time                    `json:"created_at"`
+	UpdatedAt             time.Time                    `json:"updated_at"`
+	RenderedAt            time.Time                    `json:"rendered_at,omitempty"`
+	OutputFinalizedAt     time.Time                    `json:"output_finalized_at,omitempty"`
+	OutputPath            string                       `json:"output_path,omitempty"`
+	ProfileSnapshot       *ModularProfileSnapshot      `json:"profile_snapshot,omitempty"`
+	PhotoSession          *PhotoSessionRuntimeSnapshot `json:"photo_session,omitempty"`
+	EditRecipe            *EditRecipe                  `json:"edit_recipe,omitempty"`
 }
 
 // PrintAttempt records a single durable attempt to hand a rendered session
@@ -135,10 +140,12 @@ func PrintDocumentName(sessionID, attemptID string) string {
 type RecoveryStatus string
 
 const (
-	RecoveryResumeAvailable RecoveryStatus = "resume_available"
-	RecoveryOutputPending   RecoveryStatus = "output_pending"
-	RecoveryFinalized       RecoveryStatus = "finalized"
-	RecoveryInspectOnly     RecoveryStatus = "inspect_only"
+	RecoveryResumeAvailable  RecoveryStatus = "resume_available"
+	RecoveryEditingPending   RecoveryStatus = "editing_pending"
+	RecoveryTimedInterrupted RecoveryStatus = "timed_session_interrupted"
+	RecoveryOutputPending    RecoveryStatus = "output_pending"
+	RecoveryFinalized        RecoveryStatus = "finalized"
+	RecoveryInspectOnly      RecoveryStatus = "inspect_only"
 )
 
 type RecoveryItem struct {
@@ -178,14 +185,14 @@ func NewManifest(sessionID string, expectedShots int, framePath, frameSHA256, fi
 }
 
 func ValidateManifest(m Manifest) error {
-	if m.Version < LegacyManifestVersion || m.Version > ManifestVersion {
+	if m.Version < LegacyManifestVersion || m.Version > ModularManifestVersion {
 		return fmt.Errorf("unsupported session manifest version %d", m.Version)
 	}
 	if !validSessionID(m.SessionID) {
 		return errors.New("manifest session ID is invalid")
 	}
 	if m.Phase != PhasePreflight && m.Phase != PhaseCapturing &&
-		m.Phase != PhaseRendered && m.Phase != PhaseOutputFinalized {
+		m.Phase != PhaseEditing && m.Phase != PhaseRendered && m.Phase != PhaseOutputFinalized {
 		return fmt.Errorf("manifest phase %q is unknown", m.Phase)
 	}
 	if m.ExpectedShots < 1 || m.ExpectedShots > 12 {
@@ -232,11 +239,41 @@ func ValidateManifest(m Manifest) error {
 	if m.ConfigSchemaVersion < 0 {
 		return errors.New("manifest config_schema_version cannot be negative")
 	}
+	if m.Version == ModularManifestVersion {
+		if err := ValidateModularProfileSnapshot(m.ProfileSnapshot, m.ExpectedShots); err != nil {
+			return fmt.Errorf("manifest modular profile snapshot: %w", err)
+		}
+		if m.ProfileSnapshot.Frames.UsingLegacyFrame {
+			if m.ProfileSnapshot.Frames.LegacyDefinitionSHA256 != m.FrameConfigSHA256 {
+				return errors.New("modular profile legacy frame digest does not match the immutable frame snapshot")
+			}
+		} else {
+			defaultDigestMatches := false
+			for _, frame := range m.ProfileSnapshot.Frames.AllowedPackages {
+				if frame.PackageID == m.ProfileSnapshot.Frames.DefaultPackageID &&
+					frame.DefinitionSHA256 == m.FrameConfigSHA256 {
+					defaultDigestMatches = true
+					break
+				}
+			}
+			if !defaultDigestMatches {
+				return errors.New("modular profile default frame digest does not match the immutable frame snapshot")
+			}
+		}
+	} else if m.ProfileSnapshot != nil {
+		return errors.New("modular profile snapshot requires a version-4 session manifest")
+	}
+	if err := validatePhotoSessionRuntime(m, m.PhotoSession); err != nil {
+		return fmt.Errorf("manifest photo session: %w", err)
+	}
+	if err := validateEditRecipe(m, m.EditRecipe); err != nil {
+		return fmt.Errorf("manifest edit recipe: %w", err)
+	}
 	if m.Version >= PolicyManifestVersion {
 		if m.MediaDeliveryMode != stationconfig.MediaDeliveryModeLocal {
 			return fmt.Errorf("manifest media_delivery_mode %q is not supported", m.MediaDeliveryMode)
 		}
-		if m.PaymentMode != stationconfig.PaymentModeDisabled {
+		if m.PaymentMode != stationconfig.PaymentModeDisabled && m.PaymentMode != stationconfig.PaymentModeNotRequired {
 			return fmt.Errorf("manifest payment_mode %q is not supported", m.PaymentMode)
 		}
 	}
@@ -261,6 +298,20 @@ func ValidateManifest(m Manifest) error {
 	}
 	if m.Phase == PhaseRendered && m.CompletedShots != m.ExpectedShots {
 		return errors.New("rendered manifest must contain every expected capture")
+	}
+	if m.Phase == PhaseEditing {
+		partialTimedEditing := m.PhotoSession != nil &&
+			m.PhotoSession.Status == PhotoSessionFinalized &&
+			m.CompletedShots > 0 && m.CompletedShots < m.ExpectedShots &&
+			m.PhotoSession.SuccessfulStillPhotos == m.CompletedShots
+		if m.Version != ModularManifestVersion || m.ProfileSnapshot == nil ||
+			!m.ProfileSnapshot.Modules.OutputEditing.Enabled ||
+			(m.CompletedShots != m.ExpectedShots && !partialTimedEditing) {
+			return errors.New("editing phase requires output editing and either every expected capture or a finalized timed session with at least one successful capture")
+		}
+		if !m.RenderedAt.IsZero() || !m.OutputFinalizedAt.IsZero() || m.OutputPath != "" {
+			return errors.New("editing phase cannot contain rendered or output-finalized metadata")
+		}
 	}
 	if m.Phase == PhasePreflight || m.Phase == PhaseCapturing {
 		if !m.RenderedAt.IsZero() || !m.OutputFinalizedAt.IsZero() || m.OutputPath != "" {
@@ -402,8 +453,8 @@ func ResolvePrintAttempt(m *Manifest, resolution PrintResolution) error {
 	if m == nil {
 		return errors.New("session manifest is required")
 	}
-	if m.Version != ManifestVersion {
-		return fmt.Errorf("printer resolutions require manifest version %d", ManifestVersion)
+	if m.Version < ManifestVersion || m.Version > ModularManifestVersion {
+		return fmt.Errorf("printer resolutions require manifest version %d or newer", ManifestVersion)
 	}
 	if len(m.PrintResolutions) >= maxPrintAttempts {
 		return fmt.Errorf("session already has the maximum of %d printer resolutions", maxPrintAttempts)
@@ -427,8 +478,8 @@ func BeginPrintAttempt(m *Manifest, attempt PrintAttempt) error {
 	if m == nil {
 		return errors.New("session manifest is required")
 	}
-	if m.Version != ManifestVersion {
-		return fmt.Errorf("durable printer attempts require manifest version %d", ManifestVersion)
+	if m.Version < ManifestVersion || m.Version > ModularManifestVersion {
+		return fmt.Errorf("durable printer attempts require manifest version %d or newer", ManifestVersion)
 	}
 	if m.Phase != PhaseRendered && m.Phase != PhaseOutputFinalized {
 		return errors.New("printer attempts require a rendered session")
@@ -505,6 +556,19 @@ func WriteManifest(sessionDir string, m Manifest) error {
 	}
 	if !dirInfo.IsDir() || dirInfo.Mode()&os.ModeSymlink != 0 {
 		return errors.New("session manifest parent must be a real directory")
+	}
+	manifestPath := filepath.Join(sessionDir, ManifestFileName)
+	if _, statErr := os.Lstat(manifestPath); statErr == nil {
+		existing, readErr := ReadManifest(sessionDir)
+		if readErr != nil {
+			return fmt.Errorf("refuse to replace an unreadable existing session manifest: %w", readErr)
+		}
+		if existing.EditRecipe != nil &&
+			(m.EditRecipe == nil || !SameFrozenEditRecipe(*existing.EditRecipe, *m.EditRecipe)) {
+			return errors.New("confirmed session edit recipe is immutable and cannot be replaced or removed")
+		}
+	} else if !errors.Is(statErr, os.ErrNotExist) {
+		return fmt.Errorf("inspect existing session manifest before update: %w", statErr)
 	}
 	data, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
@@ -685,7 +749,7 @@ func inspectSessionDirectory(item *RecoveryItem) {
 	}
 	printLockPresent := false
 	for _, entry := range entries {
-		if !known[entry.Name()] {
+		if !known[entry.Name()] && !IsFramePackageSnapshotName(entry.Name()) && !IsFramePackageOverlaySnapshotName(entry.Name()) {
 			item.Reason = "The session contains unexpected files or directories. It is available for inspection only."
 			break
 		}
@@ -728,6 +792,9 @@ func inspectSessionDirectory(item *RecoveryItem) {
 		}
 	} else {
 		item.Manifest = &manifest
+		if packageErr := ValidateFramePackageSnapshots(item.DirectoryPath, manifest.ProfileSnapshot); packageErr != nil {
+			item.Reason = firstReason(item.Reason, "An immutable frame package snapshot is missing, corrupt or does not match the session profile.")
+		}
 		item.PrintAttempts = append([]PrintAttempt(nil), manifest.PrintAttempts...)
 		item.PrintResolutions = append([]PrintResolution(nil), manifest.PrintResolutions...)
 		item.Phase = manifest.Phase
@@ -792,14 +859,65 @@ func inspectSessionDirectory(item *RecoveryItem) {
 		item.Reason = firstReason(item.Reason, "The interrupted capture staging area contains an unsafe or unknown layout.")
 		return
 	}
-	if item.Manifest != nil && actualCaptures != item.Manifest.CompletedShots {
-		// A crash can occur after the complete JPEG was atomically published but
-		// before the manifest progress update. Allow exactly that one durable
-		// capture to be reconciled only after the operator explicitly continues.
-		if item.Manifest.Phase != PhaseCapturing || actualCaptures != item.Manifest.CompletedShots+1 {
-			item.Reason = firstReason(item.Reason, "The capture count does not match the durable manifest. The session is available for inspection only.")
-			return
+	pendingTimedReservation := false
+	invalidTimedReservation := false
+	if item.Manifest != nil && item.Manifest.PhotoSession != nil && item.Manifest.Phase == PhaseCapturing {
+		runtime := item.Manifest.PhotoSession
+		reserved := 0
+		matchingReservation := 0
+		for _, trigger := range runtime.TriggerEvents {
+			if trigger.Status == PhotoTriggerReserved {
+				reserved++
+				if trigger.Shot == item.Manifest.CompletedShots+1 {
+					matchingReservation++
+				}
+			}
 		}
+		if reserved > 0 && (runtime.Status != PhotoSessionActive || reserved != 1 || matchingReservation != 1) {
+			invalidTimedReservation = true
+		}
+		pendingTimedReservation = !invalidTimedReservation && runtime.Status == PhotoSessionActive && reserved == 1 && matchingReservation == 1 &&
+			actualCaptures >= item.Manifest.CompletedShots && actualCaptures <= item.Manifest.CompletedShots+1 &&
+			actualCaptures <= item.Manifest.ExpectedShots
+		if pendingTimedReservation && actualCaptures == item.Manifest.CompletedShots+1 {
+			for _, capturePath := range item.CapturePaths {
+				if err := ValidateJPEGFile(capturePath); err != nil {
+					pendingTimedReservation = false
+					break
+				}
+			}
+		}
+		if pendingTimedReservation {
+			stagingDir := filepath.Join(captureDir, CaptureStagingDirectoryName)
+			stagingEntries, _, readErr := readDirectoryLimited(stagingDir, maxCaptureStagingEntries)
+			if errors.Is(readErr, os.ErrNotExist) {
+				readErr = nil
+			} else if readErr == nil {
+				// A crash can leave the staging root empty after the attempt
+				// directory is removed but before the root itself is removed.
+				if len(stagingEntries) > 1 {
+					readErr = errors.New("unexpected staging attempt count")
+				} else if len(stagingEntries) == 1 {
+					attemptPath := filepath.Join(stagingDir, stagingEntries[0].Name())
+					files, tooMany, filesErr := readDirectoryLimited(attemptPath, 1)
+					if filesErr != nil || tooMany || len(files) != 0 {
+						readErr = errors.New("staging attempt is not empty")
+					}
+				}
+			}
+			if readErr != nil {
+				pendingTimedReservation = false
+				// A non-empty or otherwise untrusted staging attempt means the
+				// camera write may have been interrupted. Do not offer normal
+				// timed-session recovery even when committed capture counts match.
+				invalidTimedReservation = true
+			}
+		}
+	}
+	if item.Manifest != nil && actualCaptures != item.Manifest.CompletedShots && !pendingTimedReservation {
+		item.CompletedShots = actualCaptures
+		item.Reason = firstReason(item.Reason, "The capture count does not match a durable trigger reservation. The session is available for inspection only.")
+		return
 	}
 	item.CompletedShots = actualCaptures
 
@@ -824,17 +942,47 @@ func inspectSessionDirectory(item *RecoveryItem) {
 	m := item.Manifest
 	switch m.Phase {
 	case PhasePreflight:
+		if m.PhotoSession != nil {
+			item.Reason = "Timed photo session was interrupted before camera-ready; its timeline is preserved for inspection and cannot be resumed as fixed-count capture."
+			return
+		}
 		if actualCaptures != 0 || hasRendered {
 			item.Reason = "Preflight phase conflicts with files present in the session. The session is available for inspection only."
 			return
 		}
 		item.Status = RecoveryResumeAvailable
 	case PhaseCapturing:
+		if m.PhotoSession != nil {
+			if m.PhotoSession.Status != PhotoSessionActive || actualCaptures < 1 || hasRendered || invalidTimedReservation ||
+				(!pendingTimedReservation && (actualCaptures != m.CompletedShots || m.PhotoSession.SuccessfulStillPhotos != actualCaptures)) {
+				item.Reason = "Timed photo session was interrupted with an in-flight, uncommitted or inconsistent capture. Its files are preserved for inspection only."
+				return
+			}
+			item.Status = RecoveryTimedInterrupted
+			if pendingTimedReservation && actualCaptures == m.CompletedShots+1 {
+				item.Reason = "One fully validated JPEG matches the single durable next-shot reservation. Explicit recovery can reconcile it once; the camera and timer will not resume."
+			} else if pendingTimedReservation {
+				item.Reason = "A durable trigger reservation has no published JPEG. Explicit recovery will close it as interrupted and preserve only previously committed photos."
+			} else {
+				item.Reason = "The timed session stopped unexpectedly. Only committed photos are eligible for recovery; the camera and timer will not resume."
+			}
+			return
+		}
 		if hasRendered {
 			item.Reason = "A rendered file exists before the manifest reached the rendered phase. The session is available for inspection only."
 			return
 		}
 		item.Status = RecoveryResumeAvailable
+	case PhaseEditing:
+		partialTimedEditing := m.PhotoSession != nil &&
+			m.PhotoSession.Status == PhotoSessionFinalized &&
+			m.CompletedShots > 0 && m.CompletedShots < m.ExpectedShots &&
+			m.PhotoSession.SuccessfulStillPhotos == actualCaptures
+		if (actualCaptures != m.ExpectedShots && !partialTimedEditing) || hasRendered {
+			item.Reason = "Editing phase does not match the preserved captures or an unexpected rendered file exists. The session is available for inspection only."
+			return
+		}
+		item.Status = RecoveryEditingPending
 	case PhaseRendered:
 		if actualCaptures != m.ExpectedShots || !hasRendered {
 			item.Reason = "Rendered phase does not match the preserved captures/rendered file. The session is available for inspection only."

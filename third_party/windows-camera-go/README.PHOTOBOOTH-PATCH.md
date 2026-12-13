@@ -23,3 +23,7 @@ The upstream v0.2.0 source contains `import "C"` in `windows/mf/IMFMediaBuffer.g
 - These changes preserve the camera/provider API but do change native resource lifecycle behavior; validate them on Windows hardware before updating this vendored copy.
 
 This is a narrow compatibility patch, not a claim that the upstream library is production-grade. Upstream itself warns that it is under development and may be unstable. Keep the adapter isolated behind `camera.Provider`, preserve this license/notice, run the Windows hardware tests before updating the pinned copy, and do not rely on undocumented behavior without regression coverage.
+
+- Corrected the local COM IUnknown::Release wrappers for IMFMediaType and IMFMediaSource: the native method returns a reference count (ULONG), not an HRESULT; non-zero counts must not be reported as cleanup errors. Kept the Go Release() error signature for compatibility and now return nil after invoking the native release.
+- Treat MF_E_SHUTDOWN (0xC00D3E85) from IMFMediaSource::Shutdown as an idempotent already-shutdown state while still releasing the COM source reference. Other shutdown errors remain reportable.
+- Added a regression test proving the source reference is released and MF_E_SHUTDOWN is treated as successful idempotent cleanup. Physical Logitech B525 open/preview/still/close/reopen smoke passed three consecutive cycles with no cleanup warnings after this fix.

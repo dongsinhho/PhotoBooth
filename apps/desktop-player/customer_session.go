@@ -8,20 +8,22 @@ import (
 )
 
 type customerPlayerSession struct {
-	Token                string   `json:"token,omitempty"`
-	State                string   `json:"state"`
-	Captured             int      `json:"captured"`
-	Total                int      `json:"total"`
-	CurrentShot          int      `json:"current_shot"`
-	CountdownSeconds     int      `json:"countdown_seconds"`
-	Message              string   `json:"message"`
-	CameraMode           string   `json:"camera_mode"`
-	OutputSaved          bool     `json:"output_saved"`
-	OutputRetrying       bool     `json:"output_retrying,omitempty"`
-	OutputRetryAvailable bool     `json:"output_retry_available"`
-	PreviewDataURL       string   `json:"preview_data_url,omitempty"`
-	CapturePreviews      []string `json:"capture_previews,omitempty"`
-	DemoMode             bool     `json:"demo_mode"`
+	Token                 string   `json:"token,omitempty"`
+	State                 string   `json:"state"`
+	Captured              int      `json:"captured"`
+	Total                 int      `json:"total"`
+	CurrentShot           int      `json:"current_shot"`
+	CountdownSeconds      int      `json:"countdown_seconds"`
+	Message               string   `json:"message"`
+	CameraMode            string   `json:"camera_mode"`
+	OutputSaved           bool     `json:"output_saved"`
+	OutputRetrying        bool     `json:"output_retrying,omitempty"`
+	OutputRetryAvailable  bool     `json:"output_retry_available"`
+	PreviewDataURL        string   `json:"preview_data_url,omitempty"`
+	CapturePreviews       []string `json:"capture_previews,omitempty"`
+	DemoMode              bool     `json:"demo_mode"`
+	TimedPhotoSession     bool     `json:"timed_photo_session"`
+	TimerRemainingSeconds int      `json:"timer_remaining_seconds,omitempty"`
 }
 
 // MarshalJSON is the sole WebView projection for the internal PlayerSession.
@@ -32,20 +34,22 @@ func (s PlayerSession) MarshalJSON() ([]byte, error) {
 		s.Total > 0 && s.Captured >= s.Total &&
 		(s.State == "failed" || s.State == "partial_success" || s.State == "timed_out")
 	return json.Marshal(customerPlayerSession{
-		Token:                s.CustomerToken,
-		State:                s.State,
-		Captured:             s.Captured,
-		Total:                s.Total,
-		CurrentShot:          s.CurrentShot,
-		CountdownSeconds:     s.CountdownSeconds,
-		Message:              customerSafeMessage(s),
-		CameraMode:           s.CameraMode,
-		OutputSaved:          s.OutputPath != "",
-		OutputRetrying:       s.OutputRetrying,
-		OutputRetryAvailable: outputRetryAvailable,
-		PreviewDataURL:       s.PreviewDataURL,
-		CapturePreviews:      s.CapturePreviews,
-		DemoMode:             s.DemoMode,
+		Token:                 s.CustomerToken,
+		State:                 s.State,
+		Captured:              s.Captured,
+		Total:                 s.Total,
+		CurrentShot:           s.CurrentShot,
+		CountdownSeconds:      s.CountdownSeconds,
+		Message:               customerSafeMessage(s),
+		CameraMode:            s.CameraMode,
+		OutputSaved:           s.OutputPath != "",
+		OutputRetrying:        s.OutputRetrying,
+		OutputRetryAvailable:  outputRetryAvailable,
+		PreviewDataURL:        s.PreviewDataURL,
+		CapturePreviews:       s.CapturePreviews,
+		DemoMode:              s.DemoMode,
+		TimedPhotoSession:     s.TimedPhotoSession,
+		TimerRemainingSeconds: s.TimerRemainingSeconds,
 	})
 }
 
@@ -56,6 +60,9 @@ func customerSafeMessage(s PlayerSession) string {
 	case "preflight":
 		return "Preparing your photo session."
 	case "capturing":
+		if s.TimedPhotoSession && s.Message != "" {
+			return s.Message
+		}
 		if s.CountdownSeconds > 0 {
 			return "Get ready for your next photo."
 		}

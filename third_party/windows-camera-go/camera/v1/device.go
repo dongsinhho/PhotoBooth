@@ -494,7 +494,10 @@ func (d *Device) CloseDeviceWithError() error {
 func shutdownAndReleaseMediaSource(shutdown, release func() error) error {
 	var cleanupErrors []error
 	if err := shutdown(); err != nil {
-		cleanupErrors = append(cleanupErrors, fmt.Errorf("shutdown media source: %w", err))
+		var hresult consts.HResultError
+		if !errors.As(err, &hresult) || hresult.Code != consts.MF_E_SHUTDOWN {
+			cleanupErrors = append(cleanupErrors, fmt.Errorf("shutdown media source: %w", err))
+		}
 	}
 	if err := release(); err != nil {
 		cleanupErrors = append(cleanupErrors, fmt.Errorf("release media source: %w", err))

@@ -435,3 +435,21 @@ func TestPrintResolutionPersistsWithManifestAndKeepsOriginalAttempt(t *testing.T
 		t.Fatalf("print resolution did not round trip: %+v", got.PrintResolutions)
 	}
 }
+
+func TestVersion4ModularManifestSupportsDurablePrinterAttempts(t *testing.T) {
+	manifest := validPrintTestManifest()
+	manifest.Version = ModularManifestVersion
+	manifest.ProfileSnapshot = validModularProfileSnapshotForTest()
+	manifest.ProfileSnapshot.Frames.LegacyDefinitionSHA256 = manifest.FrameConfigSHA256
+	now := time.Now().UTC()
+	attemptID := "cccccccccccccccccccccccccccccccc"
+	if err := BeginPrintAttempt(&manifest, validPrintTestAttempt(manifest, attemptID, PrintStatusSubmitting, now)); err != nil {
+		t.Fatalf("BeginPrintAttempt on version-4 manifest: %v", err)
+	}
+	if err := FinishPrintAttempt(&manifest, attemptID, PrintStatusQueued, "303", "", now.Add(time.Second)); err != nil {
+		t.Fatalf("FinishPrintAttempt on version-4 manifest: %v", err)
+	}
+	if err := ValidateManifest(manifest); err != nil {
+		t.Fatalf("version-4 manifest with durable printer state is invalid: %v", err)
+	}
+}

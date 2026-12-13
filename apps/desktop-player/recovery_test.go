@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dongsinhho/PhotoBooth/internal/booth/camera"
 	"github.com/dongsinhho/PhotoBooth/internal/booth/output"
 	"github.com/dongsinhho/PhotoBooth/internal/booth/session"
 	"github.com/dongsinhho/PhotoBooth/internal/booth/workflow"
@@ -133,6 +134,24 @@ func waitForPlayerTerminalState(t *testing.T, app *App) PlayerSession {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatalf("timed out waiting for recovered player session; last state=%+v", app.CurrentPhotoSession())
+	return PlayerSession{}
+}
+
+func waitForPlayerState(t *testing.T, app *App, expected session.State) PlayerSession {
+	t.Helper()
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		current := app.CurrentPhotoSession()
+		if current.State == string(expected) {
+			return current
+		}
+		switch current.State {
+		case string(session.Failed), string(session.Cancelled), string(session.TimedOut):
+			t.Fatalf("player entered %s while waiting for %s: %+v", current.State, expected, current)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for player state %s; last state=%+v", expected, app.CurrentPhotoSession())
 	return PlayerSession{}
 }
 
@@ -286,6 +305,104 @@ func TestContinueRecoveredDemoSessionAfterProcessRestart(t *testing.T) {
 	}
 }
 
+func TestContinueRecoveredPhotoEditingReconcilesOneReservedPublishedCapture(t *testing.T) {
+	app := newRecoveryTestApp(t)
+	const id = "22222222222222222222222222222222"
+	sessionDir, manifest := seedInterruptedWailsSession(t, app, id, session.PhaseCapturing, 2, true)
+	app.mu.Lock()
+	runConfig := app.playerRuntimeConfigLocked()
+	app.mu.Unlock()
+	writeRecoveryTestJPEG(t, filepath.Join(sessionDir, "captures", "capture-03.jpg"))
+
+	cfg := runConfig.stationConfig
+	cfg.Capture.Shots = 3
+	cfg.Capture.SessionDuration = "1m"
+	cfg.Capture.TriggerSources = []string{"touch", "mouse"}
+	cfg.Frame.ConfigPath = runConfig.framePath
+	cfg.Storage.SessionsDir = runConfig.workDir
+	cfg.Storage.OutputDir = runConfig.outputDir
+	cfg.Modules.PhotoSession.Enabled = true
+	cfg.Modules.OutputEditing.Enabled = true
+	readiness := workflow.ProfileReadiness{
+		Ready: true,
+		Resolved: workflow.ResolvedProfile{
+			UsingLegacyFrame: true,
+			Frame:            workflow.FrameCapability{FramePath: cfg.Frame.ConfigPath, SlotCount: 3},
+			TriggerSources:   []string{"touch", "mouse"},
+		},
+		Observed: workflow.ProfileCapabilities{
+			CameraProvider:   "fake",
+			Camera:           camera.Capabilities{StillCapture: true, Preview: true},
+			LegacyFrameReady: true, LegacyFrameSlotCount: 3,
+		},
+	}
+	profile, err := workflow.BuildModularProfileSnapshot(cfg, readiness)
+	if err != nil {
+		t.Fatalf("BuildModularProfileSnapshot: %v", err)
+	}
+	manifest.Version = session.ModularManifestVersion
+	manifest.ProfileSnapshot = profile
+	profile.Frames.LegacyDefinitionSHA256 = manifest.FrameConfigSHA256
+	startedAt := manifest.CreatedAt.Add(time.Second)
+	firstAt := startedAt.Add(time.Second)
+	secondAt := startedAt.Add(3 * time.Second)
+	reservedAt := startedAt.Add(5 * time.Second)
+	updatedAt := startedAt.Add(6 * time.Second)
+	manifest.CompletedShots = 2
+	manifest.UpdatedAt = updatedAt
+	manifest.PhotoSession = &session.PhotoSessionRuntimeSnapshot{
+		Status:              session.PhotoSessionActive,
+		DurationNanoseconds: int64(time.Minute), StillPhotoQuota: 3,
+		CameraReadyAt: startedAt, StartedAt: startedAt, SuccessfulStillPhotos: 2,
+		TriggerEvents: []session.PhotoTriggerRecord{
+			{EventID: "committed-1", Source: "touch", OccurredAt: firstAt, Shot: 1, Status: session.PhotoTriggerSucceeded, CompletedAt: firstAt.Add(time.Second)},
+			{EventID: "committed-2", Source: "mouse", OccurredAt: secondAt, Shot: 2, Status: session.PhotoTriggerSucceeded, CompletedAt: secondAt.Add(time.Second)},
+			{EventID: "reserved-3", Source: "touch", OccurredAt: reservedAt, Shot: 3, Status: session.PhotoTriggerReserved},
+		},
+	}
+	if err := session.WriteManifest(sessionDir, manifest); err != nil {
+		t.Fatalf("write interrupted timed manifest: %v", err)
+	}
+
+	items, err := app.ListInterruptedPhotoSessions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) == 0 {
+		t.Fatal("recovery scan returned no sessions")
+	}
+	found := false
+	for _, item := range items {
+		if item.SessionID == id {
+			found = true
+			if item.Status != string(session.RecoveryTimedInterrupted) || item.CompletedShots != 3 {
+				t.Fatalf("timed reconciliation candidate=%+v", item)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("timed reconciliation candidate missing from recovery scan")
+	}
+
+	recovered, err := app.ContinueRecoveredPhotoEditing(id)
+	if err != nil {
+		t.Fatalf("ContinueRecoveredPhotoEditing: %v", err)
+	}
+	if recovered.ID != id || recovered.State != string(session.Editing) || recovered.Captured != 3 {
+		t.Fatalf("recovered customer editing state=%+v", recovered)
+	}
+	finalManifest, err := session.ReadManifest(sessionDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if finalManifest.Phase != session.PhaseEditing || finalManifest.CompletedShots != 3 ||
+		finalManifest.PhotoSession == nil || finalManifest.PhotoSession.Status != session.PhotoSessionFinalized ||
+		finalManifest.PhotoSession.SuccessfulStillPhotos != 3 ||
+		finalManifest.PhotoSession.TriggerEvents[2].Status != session.PhotoTriggerSucceeded {
+		t.Fatalf("reconciled manifest=%+v", finalManifest)
+	}
+}
+
 func TestRecoveredRenderedSessionRetriesOnlyLocalOutput(t *testing.T) {
 	app := newRecoveryTestApp(t)
 	const id = "3123456789abcdef0123456789abcdef"
@@ -393,9 +510,10 @@ func TestRestartRecoveredSessionUsesNewIDAndPreservesOriginalFolder(t *testing.T
 	if started.ID == originalID || started.ID == "" {
 		t.Fatalf("fresh session ID=%q, want a new ID", started.ID)
 	}
-	final := waitForPlayerTerminalState(t, app)
-	if final.ID != started.ID || final.State != string(session.Completed) {
-		t.Fatalf("fresh session did not complete: %+v", final)
+	driveTimedPhotoSession(t, app, started)
+	final := waitForPlayerState(t, app, session.Editing)
+	if final.ID != started.ID || final.Captured != final.Total {
+		t.Fatalf("fresh session did not reach customer editing: %+v", final)
 	}
 	afterManifest, err := os.ReadFile(manifestPath)
 	if err != nil || !bytes.Equal(beforeManifest, afterManifest) {
@@ -538,7 +656,7 @@ func TestRecoveredSessionUsesSnapshotWhenSelectedFrameIsUnavailable(t *testing.T
 	}
 	terminal := waitForPlayerTerminalState(t, app)
 	if terminal.State != string(session.Completed) || terminal.Captured != terminal.Total {
-		t.Fatalf("snapshot-backed recovery did not complete: %+v", terminal)
+		t.Fatalf("legacy snapshot-backed recovery did not complete: %+v", terminal)
 	}
 	if _, _, err := session.ReadFrameSnapshot(sessionDir, manifest); err != nil {
 		t.Fatalf("session frame snapshot was not preserved: %v", err)
@@ -1039,5 +1157,178 @@ func TestReconcileOrphanedPrinterLockKeepsLegacyLockUnverifiable(t *testing.T) {
 	}
 	if len(manifest.PrintAttempts) != 0 {
 		t.Fatalf("legacy lock reconciliation wrote a print attempt: %+v", manifest.PrintAttempts)
+	}
+}
+
+func TestRestoreRuntimeConfigFromModularProfileSnapshot(t *testing.T) {
+	app := NewApp()
+	base := playerRuntimeConfig{
+		stationConfig: app.stationConfig,
+		framePath:     "current-frame.json",
+		workDir:       "current-sessions",
+		outputDir:     "current-output",
+		shotCount:     9,
+		countdown:     time.Second,
+		interval:      2 * time.Second,
+	}
+	profile := &session.ModularProfileSnapshot{
+		SchemaVersion: session.ModularProfileSchemaVersion,
+		Modules: session.ModuleSettingsSnapshot{
+			Payment:       session.ModulePolicySnapshot{Enabled: true, Locked: true},
+			PhotoSession:  session.ModulePolicySnapshot{Enabled: true, Locked: true},
+			OutputEditing: session.ModulePolicySnapshot{Enabled: true, Locked: false},
+			SaveExport:    session.ModulePolicySnapshot{Enabled: true, Locked: true},
+		},
+		PhotoSession: session.PhotoSessionSnapshot{
+			DurationNanoseconds:  int64(30 * time.Minute),
+			StillPhotoQuota:      3,
+			CountdownNanoseconds: int64(1500 * time.Millisecond),
+			IntervalNanoseconds:  int64(250 * time.Millisecond),
+			TriggerSources:       []string{"touch"},
+		},
+		Camera:  session.CameraProfileSnapshot{Provider: "fake", Width: 640, Height: 480, FPS: 30, StillCaptureAvailable: true},
+		Frames:  session.FrameSelectionSnapshot{UsingLegacyFrame: true, LegacySlotCount: 3, LegacyDefinitionSHA256: strings.Repeat("a", 64)},
+		Payment: session.PaymentProfileSnapshot{Mode: "not_required"},
+		SaveExport: session.SaveExportProfileSnapshot{
+			SessionsRoot: "saved-sessions", LocalOutputRoot: "saved-output",
+			LocalEnabled: true, MediaDeliveryMode: "local",
+		},
+	}
+	got := restoreRuntimeConfigFromProfile(base, profile)
+	duration, err := got.stationConfig.SessionDuration()
+	if err != nil || duration != 30*time.Minute {
+		t.Fatalf("restored session duration=%v err=%v", duration, err)
+	}
+	if got.shotCount != 3 || got.countdown != 1500*time.Millisecond || got.interval != 250*time.Millisecond {
+		t.Fatalf("restored capture timings/quota mismatch: %+v", got)
+	}
+	if got.stationConfig.Camera.Provider != "fake" || got.stationConfig.Camera.Width != 640 ||
+		got.stationConfig.Capture.TriggerSources[0] != "touch" ||
+		got.stationConfig.Storage.SessionsDir != "saved-sessions" ||
+		got.stationConfig.Storage.OutputDir != "saved-output" {
+		t.Fatalf("runtime config did not restore saved module policy: %+v", got.stationConfig)
+	}
+	if got.profileSnapshot != profile {
+		t.Fatal("restored runtime config did not retain the immutable profile snapshot")
+	}
+}
+
+func TestContinueRecoveredPhotoEditingAfterCommittedTimedCaptureWithoutPendingReservation(t *testing.T) {
+	app := newRecoveryTestApp(t)
+	const id = "23232323232323232323232323232323"
+	sessionDir, manifest := seedInterruptedWailsSession(t, app, id, session.PhaseCapturing, 1, true)
+
+	app.mu.Lock()
+	runConfig := app.playerRuntimeConfigLocked()
+	app.mu.Unlock()
+	cfg := runConfig.stationConfig
+	cfg.Capture.Shots = 3
+	cfg.Capture.SessionDuration = "1m"
+	cfg.Capture.TriggerSources = []string{"touch", "mouse"}
+	cfg.Frame.ConfigPath = runConfig.framePath
+	cfg.Storage.SessionsDir = runConfig.workDir
+	cfg.Storage.OutputDir = runConfig.outputDir
+	cfg.Modules.PhotoSession.Enabled = true
+	cfg.Modules.OutputEditing.Enabled = true
+	readiness := workflow.ProfileReadiness{
+		Ready: true,
+		Resolved: workflow.ResolvedProfile{
+			UsingLegacyFrame: true,
+			Frame:            workflow.FrameCapability{FramePath: cfg.Frame.ConfigPath, SlotCount: 3},
+			TriggerSources:   []string{"touch", "mouse"},
+		},
+		Observed: workflow.ProfileCapabilities{
+			CameraProvider:   "fake",
+			Camera:           camera.Capabilities{StillCapture: true, Preview: true},
+			LegacyFrameReady: true, LegacyFrameSlotCount: 3,
+		},
+	}
+	profile, err := workflow.BuildModularProfileSnapshot(cfg, readiness)
+	if err != nil {
+		t.Fatalf("BuildModularProfileSnapshot: %v", err)
+	}
+	manifest.Version = session.ModularManifestVersion
+	manifest.ProfileSnapshot = profile
+	profile.Frames.LegacyDefinitionSHA256 = manifest.FrameConfigSHA256
+	startedAt := manifest.CreatedAt.Add(time.Second)
+	capturedAt := startedAt.Add(time.Second)
+	manifest.CompletedShots = 1
+	manifest.UpdatedAt = capturedAt
+	manifest.PhotoSession = &session.PhotoSessionRuntimeSnapshot{
+		Status:                session.PhotoSessionActive,
+		DurationNanoseconds:   int64(time.Minute),
+		StillPhotoQuota:       3,
+		CameraReadyAt:         startedAt,
+		StartedAt:             startedAt,
+		SuccessfulStillPhotos: 1,
+		TriggerEvents: []session.PhotoTriggerRecord{
+			{
+				EventID:     "committed-between-triggers",
+				Source:      "mouse",
+				OccurredAt:  capturedAt,
+				Shot:        1,
+				Status:      session.PhotoTriggerSucceeded,
+				CompletedAt: capturedAt,
+			},
+		},
+	}
+	if err := session.WriteManifest(sessionDir, manifest); err != nil {
+		t.Fatalf("write interrupted timed manifest: %v", err)
+	}
+
+	capturePath := filepath.Join(sessionDir, "captures", "capture-01.jpg")
+	before, err := os.ReadFile(capturePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, err := app.ListInterruptedPhotoSessions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, item := range items {
+		if item.SessionID == id {
+			found = true
+			if item.Status != string(session.RecoveryTimedInterrupted) || item.CompletedShots != 1 {
+				t.Fatalf("timed recovery candidate=%+v", item)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("committed timed session missing from recovery scan")
+	}
+
+	recovered, err := app.ContinueRecoveredPhotoEditing(id)
+	if err != nil {
+		t.Fatalf("ContinueRecoveredPhotoEditing after committed trigger: %v", err)
+	}
+	if recovered.ID != id || recovered.State != string(session.Editing) || recovered.Captured != 1 {
+		t.Fatalf("recovered customer editing state=%+v", recovered)
+	}
+	finalManifest, err := session.ReadManifest(sessionDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if finalManifest.Phase != session.PhaseEditing || finalManifest.CompletedShots != 1 ||
+		finalManifest.PhotoSession == nil || finalManifest.PhotoSession.Status != session.PhotoSessionFinalized ||
+		finalManifest.PhotoSession.SuccessfulStillPhotos != 1 ||
+		finalManifest.PhotoSession.TerminationReason != session.PhotoSessionInterrupted ||
+		len(finalManifest.PhotoSession.TriggerEvents) != 1 ||
+		finalManifest.PhotoSession.TriggerEvents[0].Status != session.PhotoTriggerSucceeded ||
+		finalManifest.PhotoSession.EndedAt.IsZero() {
+		t.Fatalf("recovered committed timed manifest=%+v", finalManifest)
+	}
+	after, err := os.ReadFile(capturePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Fatal("recovery modified the already-committed capture")
+	}
+	if _, err := os.Stat(filepath.Join(sessionDir, "rendered.jpg")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("recovery rendered output unexpectedly: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(runConfig.outputDir, id, "photo.jpg")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("recovery published output unexpectedly: %v", err)
 	}
 }

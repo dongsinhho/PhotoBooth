@@ -20,9 +20,13 @@ export function ChangeOperatorPIN(arg1:string,arg2:string):Promise<void>;
 
 export function CompleteBenchmark(arg1:Array<number>,arg2:number):Promise<void>;
 
+export function ConfirmPhotoSessionEdit(arg1:string,arg2:main.PhotoEditRecipeRequest):Promise<main.PlayerSession>;
+
 export function ContinueDemoSession(arg1:string):Promise<main.DemoSession>;
 
 export function ContinuePhotoSession(arg1:string):Promise<main.PlayerSession>;
+
+export function ContinueRecoveredPhotoEditing(arg1:string):Promise<main.PlayerSession>;
 
 export function ContinueRecoveredPhotoSession(arg1:string):Promise<main.PlayerSession>;
 
@@ -34,13 +38,21 @@ export function DiscardRetentionPreview():Promise<void>;
 
 export function DismissPhotoSession(arg1:string):Promise<main.PlayerSession>;
 
+export function EndPhotoSession(arg1:string):Promise<void>;
+
 export function ExitKioskMode():Promise<boolean>;
 
 export function ExitPhotoBooth():Promise<void>;
 
+export function ExportPhoto(arg1:string):Promise<string>;
+
 export function FinishDemoSession(arg1:string):Promise<main.DemoSession>;
 
+export function GetCustomerFlowConfig():Promise<main.CustomerFlowConfig>;
+
 export function GetFramePackageState():Promise<main.PlayerFramePackageState>;
+
+export function GetPhotoSessionEditingOptions(arg1:string):Promise<main.PhotoSessionEditingOptions>;
 
 export function GetPlayerSettings():Promise<main.PlayerSettings>;
 
@@ -56,6 +68,8 @@ export function IsBenchmarkMode():Promise<boolean>;
 
 export function IsKioskMode():Promise<boolean>;
 
+export function ListExportablePhotos():Promise<Array<main.ExportablePhoto>>;
+
 export function ListInterruptedPhotoSessions():Promise<Array<main.RecoveryItemView>>;
 
 export function LockOperatorMode():Promise<void>;
@@ -67,6 +81,8 @@ export function OpenPhotoSessionFolder(arg1:string):Promise<void>;
 export function OperatorSetupRequired():Promise<boolean>;
 
 export function Ping(arg1:number):Promise<number>;
+
+export function PreviewPhotoSessionEdit(arg1:string,arg2:main.PhotoEditRecipeRequest):Promise<main.PhotoEditPreview>;
 
 export function PreviewRetentionCleanup():Promise<main.RetentionPreview>;
 
@@ -115,6 +131,8 @@ export function StopCameraPreview():Promise<void>;
 export function ToggleKioskMode():Promise<boolean>;
 
 export function TouchOperatorActivity():Promise<void>;
+
+export function TriggerPhotoCapture(arg1:string,arg2:string):Promise<void>;
 
 export function UninstallFramePackage(arg1:string,arg2:string):Promise<void>;
 

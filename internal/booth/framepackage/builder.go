@@ -29,6 +29,7 @@ type CreateOptions struct {
 	Author         string
 	License        string
 	PreviewPath    string
+	OverlayPath    string
 	LicensePath    string
 }
 
@@ -85,6 +86,19 @@ func CreatePackage(ctx context.Context, options CreateOptions) (PackageInfo, err
 		}
 		payloads[name] = data
 	}
+	if strings.TrimSpace(options.OverlayPath) != "" {
+		data, err := readRegularFile(strings.TrimSpace(options.OverlayPath), maxOverlayBytes)
+		if err != nil {
+			return PackageInfo{}, fmt.Errorf("read package overlay: %w", err)
+		}
+		payloads["overlay.png"] = data
+		if err := validateOptionalPayloads(map[string][]byte{"overlay.png": data}); err != nil {
+			return PackageInfo{}, err
+		}
+		if err := validateOverlayCanvas(frameBytes, data); err != nil {
+			return PackageInfo{}, err
+		}
+	}
 	if strings.TrimSpace(options.LicensePath) != "" {
 		data, err := readRegularFile(strings.TrimSpace(options.LicensePath), maxLicenseBytes)
 		if err != nil {
@@ -107,7 +121,7 @@ func CreatePackage(ctx context.Context, options CreateOptions) (PackageInfo, err
 		License:        options.License,
 		EntryPoint:     "definition.json",
 	}
-	for _, name := range []string{"definition.json", "preview.png", "preview.jpg", "LICENSE.txt"} {
+	for _, name := range []string{"definition.json", "preview.png", "preview.jpg", "overlay.png", "LICENSE.txt"} {
 		data, ok := payloads[name]
 		if !ok {
 			continue
@@ -169,7 +183,7 @@ func createArchiveBytes(ctx context.Context, manifest []byte, payloads map[strin
 		_ = writer.Close()
 		return nil, fmt.Errorf("write package manifest: %w", err)
 	}
-	for _, name := range []string{"definition.json", "preview.png", "preview.jpg", "LICENSE.txt"} {
+	for _, name := range []string{"definition.json", "preview.png", "preview.jpg", "overlay.png", "LICENSE.txt"} {
 		if err := ctx.Err(); err != nil {
 			_ = writer.Close()
 			return nil, err

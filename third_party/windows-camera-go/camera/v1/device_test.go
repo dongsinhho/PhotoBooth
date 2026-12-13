@@ -4,6 +4,8 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+
+	"github.com/Kirizu-Official/windows-camera-go/windows/consts"
 )
 
 func TestShutdownAndReleaseMediaSourceOrdersCleanup(t *testing.T) {
@@ -46,5 +48,22 @@ func TestShutdownAndReleaseMediaSourceReleasesAfterShutdownFailure(t *testing.T)
 	}
 	if !errors.Is(err, releaseErr) {
 		t.Errorf("cleanup error %v does not retain Release error", err)
+	}
+}
+
+func TestShutdownAndReleaseMediaSourceTreatsAlreadyShutdownAsSuccess(t *testing.T) {
+	released := false
+	err := shutdownAndReleaseMediaSource(
+		func() error { return consts.HResultError{Code: consts.MF_E_SHUTDOWN} },
+		func() error {
+			released = true
+			return nil
+		},
+	)
+	if err != nil {
+		t.Fatalf("already-shutdown source should be idempotent: %v", err)
+	}
+	if !released {
+		t.Fatal("source COM reference was not released after MF_E_SHUTDOWN")
 	}
 }

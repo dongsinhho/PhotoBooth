@@ -19,14 +19,49 @@ import (
 // editable from the Wails player. Camera/backend and delivery/payment policies
 // remain operator-managed configuration rather than guest-facing controls.
 type PlayerSettings struct {
-	ShotCount            int    `json:"shot_count"`
-	Countdown            string `json:"countdown"`
-	Interval             string `json:"interval"`
-	SessionRetentionDays int    `json:"session_retention_days"`
-	OutputRetentionDays  int    `json:"output_retention_days"`
-	FramePath            string `json:"frame_path"`
-	ConfigPath           string `json:"config_path"`
-	LoadWarning          string `json:"load_warning,omitempty"`
+	ShotCount            int                              `json:"shot_count"`
+	Countdown            string                           `json:"countdown"`
+	Interval             string                           `json:"interval"`
+	SessionRetentionDays int                              `json:"session_retention_days"`
+	OutputRetentionDays  int                              `json:"output_retention_days"`
+	FramePath            string                           `json:"frame_path"`
+	FrameTemplates       []FrameTemplateOption            `json:"frame_templates"`
+	Modules              *stationconfig.ModuleSettingsSet `json:"modules"`
+	ConfigPath           string                           `json:"config_path"`
+	LoadWarning          string                           `json:"load_warning,omitempty"`
+}
+
+// CustomerFlowConfig exposes only the station settings needed to describe the
+// guest journey. It intentionally omits filesystem paths, operator settings,
+// network administration and provider configuration.
+type CustomerFlowConfig struct {
+	PhotoCount        int  `json:"photo_count"`
+	TimedPhotoSession bool `json:"timed_photo_session"`
+	OutputEditing     bool `json:"output_editing"`
+	PaymentRequired   bool `json:"payment_required"`
+	LocalSave         bool `json:"local_save"`
+}
+
+// GetCustomerFlowConfig is safe to call from Customer Mode; it returns no
+// operator credentials or machine paths.
+func (a *App) GetCustomerFlowConfig() (CustomerFlowConfig, error) {
+	if err := a.preparePlayerPaths(); err != nil {
+		return CustomerFlowConfig{}, err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	cfg := a.stationConfig
+	count := cfg.Capture.Shots
+	if count < 1 {
+		count = playerShotCount
+	}
+	return CustomerFlowConfig{
+		PhotoCount:        count,
+		TimedPhotoSession: cfg.Modules.PhotoSession.Enabled,
+		OutputEditing:     cfg.Modules.OutputEditing.Enabled,
+		PaymentRequired:   false, // Required payment is capability-locked until a trusted verifier exists.
+		LocalSave:         cfg.Modules.SaveExport.Enabled,
+	}, nil
 }
 
 func (a *App) GetPlayerSettings() (PlayerSettings, error) {
@@ -66,6 +101,8 @@ func (a *App) playerSettingsLocked() PlayerSettings {
 		SessionRetentionDays: cfg.Storage.SessionRetentionDays,
 		OutputRetentionDays:  cfg.Storage.OutputRetentionDays,
 		FramePath:            framePath,
+		FrameTemplates:       listFrameTemplates(filepath.Join(filepath.Dir(a.settingsPath), "frames")),
+		Modules:              func() *stationconfig.ModuleSettingsSet { modules := cfg.Modules; return &modules }(),
 		ConfigPath:           a.settingsPath,
 		LoadWarning:          a.settingsError,
 	}
@@ -97,8 +134,9 @@ func (a *App) BrowseFrameConfig() (string, error) {
 	return absolute, nil
 }
 
-// SavePlayerSettings validates the frame and shot/slot relationship before
-// atomically persisting the profile. Settings cannot change during a session.
+// SavePlayerSettings validates that the selected frame can be filled from the
+// capture quota before atomically persisting the profile. A frame may use fewer
+// photos than the session captures; the customer chooses the subset in editing.
 func (a *App) SavePlayerSettings(settings PlayerSettings) (PlayerSettings, error) {
 	if err := a.requireOperator(); err != nil {
 		return PlayerSettings{}, err
@@ -177,6 +215,15 @@ func (a *App) SavePlayerSettings(settings PlayerSettings) (PlayerSettings, error
 		cfg.Camera.FPS = 30
 	}
 	cfg.Capture.Shots = settings.ShotCount
+	// Only the two currently supported optional customer-flow modules can be
+	// changed from this screen. Payment and Save/Export remain capability-locked.
+	if settings.Modules != nil {
+		cfg.Modules.PhotoSession.Enabled = settings.Modules.PhotoSession.Enabled
+		cfg.Modules.OutputEditing.Enabled = settings.Modules.OutputEditing.Enabled
+	}
+	if settings.Modules != nil && (settings.Modules.Payment.Enabled || !settings.Modules.SaveExport.Enabled) {
+		return PlayerSettings{}, errors.New("payment is unavailable until a trusted verifier exists, and local Save / Export must remain enabled")
+	}
 	cfg.Capture.Countdown = strings.TrimSpace(settings.Countdown)
 	cfg.Capture.Interval = strings.TrimSpace(settings.Interval)
 	cfg.Storage.SessionRetentionDays = settings.SessionRetentionDays
@@ -188,7 +235,7 @@ func (a *App) SavePlayerSettings(settings PlayerSettings) (PlayerSettings, error
 		cfg.MediaDelivery.Mode = "local"
 	}
 	if cfg.Payment.Mode == "" {
-		cfg.Payment.Mode = "disabled"
+		cfg.Payment.Mode = "not_required"
 	}
 	if err := cfg.Validate(); err != nil {
 		return PlayerSettings{}, err
@@ -197,8 +244,8 @@ func (a *App) SavePlayerSettings(settings PlayerSettings) (PlayerSettings, error
 	if err != nil {
 		return PlayerSettings{}, fmt.Errorf("validate frame JSON: %w", err)
 	}
-	if slots != cfg.Capture.Shots {
-		return PlayerSettings{}, fmt.Errorf("shot count is %d but the selected frame defines %d slots", cfg.Capture.Shots, slots)
+	if slots > cfg.Capture.Shots {
+		return PlayerSettings{}, fmt.Errorf("selected frame requires %d photos but the session captures only %d; increase the photo quota or choose a frame with fewer slots", slots, cfg.Capture.Shots)
 	}
 	countdown, err := cfg.CountdownDuration()
 	if err != nil {
@@ -286,6 +333,9 @@ func (a *App) loadStationConfig(base string) error {
 			return fmt.Errorf("prepare PhotoBooth directory: %w", err)
 		}
 	}
+	if err := installFrameTemplates(framesDir); err != nil {
+		return fmt.Errorf("install bundled frame templates: %w", err)
+	}
 	if _, err := os.Stat(defaultFrame); errors.Is(err, os.ErrNotExist) {
 		if err := os.WriteFile(defaultFrame, embeddedSampleFrame, 0o600); err != nil {
 			return fmt.Errorf("install sample frame: %w", err)
@@ -325,8 +375,8 @@ func (a *App) loadStationConfig(base string) error {
 		if a.settingsError == "" {
 			a.settingsError = "The saved frame JSON cannot be loaded: " + slotErr.Error() + ". Choose a valid frame and save settings."
 		}
-	} else if slots != cfg.Capture.Shots && a.settingsError == "" {
-		a.settingsError = fmt.Sprintf("The saved capture count is %d but the selected frame has %d slots. Adjust one of them and save settings.", cfg.Capture.Shots, slots)
+	} else if slots > cfg.Capture.Shots && a.settingsError == "" {
+		a.settingsError = fmt.Sprintf("The selected frame needs %d photos but the saved session quota is %d. Choose a smaller frame or increase the quota.", slots, cfg.Capture.Shots)
 	}
 
 	cfg.Storage.SessionsDir = filepath.Clean(cfg.Storage.SessionsDir)

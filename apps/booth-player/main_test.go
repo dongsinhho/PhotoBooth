@@ -75,7 +75,7 @@ func TestResolveSettingsLoadsStoreConfigAndResolvesPaths(t *testing.T) {
 	if cfg.Storage.SessionsDir != filepath.Join(dir, "sessions") || cfg.Storage.OutputDir != filepath.Join(dir, "output") {
 		t.Fatalf("storage config=%+v", cfg.Storage)
 	}
-	if cfg.MediaDelivery.Mode != "local" || cfg.Payment.Mode != "disabled" {
+	if cfg.MediaDelivery.Mode != "local" || cfg.Payment.Mode != "not_required" {
 		t.Fatalf("omitted policy defaults were not preserved: media=%+v payment=%+v", cfg.MediaDelivery, cfg.Payment)
 	}
 	if countdown, _ := cfg.CountdownDuration(); countdown != 0 {
@@ -213,7 +213,7 @@ func TestRunUsesLocalDeliveryAndDisabledPaymentEndToEnd(t *testing.T) {
 	cfg.Storage.SessionsDir = filepath.Join(root, "sessions")
 	cfg.Storage.OutputDir = filepath.Join(root, "photos")
 	cfg.MediaDelivery.Mode = stationconfig.MediaDeliveryModeLocal
-	cfg.Payment.Mode = stationconfig.PaymentModeDisabled
+	cfg.Payment.Mode = stationconfig.PaymentModeNotRequired
 	configPath := filepath.Join(root, "store-config-v1.json")
 	if err := stationconfig.Save(configPath, cfg); err != nil {
 		t.Fatalf("save station config: %v", err)
@@ -245,7 +245,7 @@ func TestRunUsesLocalDeliveryAndDisabledPaymentEndToEnd(t *testing.T) {
 	}
 	if manifest.Version != session.ManifestVersion ||
 		manifest.MediaDeliveryMode != stationconfig.MediaDeliveryModeLocal ||
-		manifest.PaymentMode != stationconfig.PaymentModeDisabled ||
+		manifest.PaymentMode != stationconfig.PaymentModeNotRequired ||
 		manifest.Phase != session.PhaseOutputFinalized {
 		t.Fatalf("manifest did not persist the selected local/free policies and finalized state: %+v", manifest)
 	}

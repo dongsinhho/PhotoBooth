@@ -162,8 +162,8 @@ func (p *DurablePrinter) Execute(ctx context.Context, job Job) (result TargetOut
 			return TargetOutput{}, fmt.Errorf("upgrade session manifest for durable printer state: %w", err)
 		}
 	}
-	if manifest.Version != session.ManifestVersion {
-		return TargetOutput{}, fmt.Errorf("durable printer state requires manifest version %d with a frame snapshot; legacy session cannot be upgraded safely", session.ManifestVersion)
+	if manifest.Version < session.ManifestVersion || manifest.Version > session.ModularManifestVersion {
+		return TargetOutput{}, fmt.Errorf("durable printer state requires manifest version %d or newer with a frame snapshot; legacy session cannot be upgraded safely", session.ManifestVersion)
 	}
 	if len(manifest.PrintAttempts) > 0 {
 		last := manifest.PrintAttempts[len(manifest.PrintAttempts)-1]

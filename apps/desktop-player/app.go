@@ -19,6 +19,7 @@ import (
 	stationconfig "github.com/dongsinhho/PhotoBooth/internal/booth/config"
 	boothoutput "github.com/dongsinhho/PhotoBooth/internal/booth/output"
 	"github.com/dongsinhho/PhotoBooth/internal/booth/retention"
+	"github.com/dongsinhho/PhotoBooth/internal/booth/session"
 	"github.com/dongsinhho/PhotoBooth/internal/operatorauth"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -46,16 +47,20 @@ type App struct {
 	previewStatus     CameraPreviewStatus
 	previewCloseErr   error
 
-	player          PlayerSession
-	playerCancel    context.CancelFunc
-	playerRunning   bool
-	outputRetrying  bool
-	framePath       string
-	workDir         string
-	outputDir       string
-	playerCountdown time.Duration
-	playerInterval  time.Duration
-	playerShotCount int
+	player                PlayerSession
+	playerCancel          context.CancelFunc
+	playerRunning         bool
+	outputRetrying        bool
+	framePath             string
+	workDir               string
+	outputDir             string
+	playerCountdown       time.Duration
+	playerInterval        time.Duration
+	playerShotCount       int
+	activeProfileSnapshot *session.ModularProfileSnapshot
+	timedTriggers         chan session.PhotoTriggerEvent
+	timedCustomerEnd      chan time.Time
+	timedEndRequested     bool
 
 	playerDataDir        string // injectable by tests; empty uses the OS user cache directory
 	settingsPath         string

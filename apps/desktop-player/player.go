@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"time"
 
@@ -37,45 +38,62 @@ func syntheticOnlyMode() bool {
 }
 
 type playerRuntimeConfig struct {
-	stationConfig stationconfig.StoreConfig
-	framePath     string
-	workDir       string
-	outputDir     string
-	shotCount     int
-	countdown     time.Duration
-	interval      time.Duration
+	stationConfig     stationconfig.StoreConfig
+	profileSnapshot   *session.ModularProfileSnapshot
+	framePath         string
+	workDir           string
+	outputDir         string
+	shotCount         int
+	countdown         time.Duration
+	interval          time.Duration
+	timedPhotoSession bool
+	timedTriggers     chan session.PhotoTriggerEvent
+	timedCustomerEnd  chan time.Time
 }
 
 func (a *App) playerRuntimeConfigLocked() playerRuntimeConfig {
 	return playerRuntimeConfig{
-		stationConfig: a.stationConfig,
-		framePath:     a.framePath,
-		workDir:       a.workDir,
-		outputDir:     a.outputDir,
-		shotCount:     a.playerShotCount,
-		countdown:     a.playerCountdown,
-		interval:      a.playerInterval,
+		stationConfig:    a.stationConfig,
+		profileSnapshot:  a.activeProfileSnapshot,
+		framePath:        a.framePath,
+		workDir:          a.workDir,
+		outputDir:        a.outputDir,
+		shotCount:        a.playerShotCount,
+		countdown:        a.playerCountdown,
+		interval:         a.playerInterval,
+		timedTriggers:    a.timedTriggers,
+		timedCustomerEnd: a.timedCustomerEnd,
 	}
 }
 
 type PlayerSession struct {
-	ID               string                   `json:"-"`
-	CustomerToken    string                   `json:"-"`
-	OutputRetrying   bool                     `json:"-"`
-	State            string                   `json:"state"`
-	Captured         int                      `json:"captured"`
-	Total            int                      `json:"total"`
-	CurrentShot      int                      `json:"current_shot"`
-	CountdownSeconds int                      `json:"countdown_seconds"`
-	Message          string                   `json:"message"`
-	ErrorMessage     string                   `json:"-"`
-	CameraMode       string                   `json:"-"`
-	OutputPath       string                   `json:"-"`
-	RenderedPath     string                   `json:"-"`
-	OutputTargets    []PlayerOutputTargetView `json:"-"`
-	PreviewDataURL   string                   `json:"preview_data_url,omitempty"`
-	CapturePreviews  []string                 `json:"capture_previews,omitempty"`
-	DemoMode         bool                     `json:"demo_mode"`
+	ID                    string                   `json:"-"`
+	CustomerToken         string                   `json:"-"`
+	OutputRetrying        bool                     `json:"-"`
+	State                 string                   `json:"state"`
+	Captured              int                      `json:"captured"`
+	Total                 int                      `json:"total"`
+	CurrentShot           int                      `json:"current_shot"`
+	CountdownSeconds      int                      `json:"countdown_seconds"`
+	Message               string                   `json:"message"`
+	ErrorMessage          string                   `json:"-"`
+	CameraMode            string                   `json:"-"`
+	OutputPath            string                   `json:"-"`
+	RenderedPath          string                   `json:"-"`
+	OutputTargets         []PlayerOutputTargetView `json:"-"`
+	PreviewDataURL        string                   `json:"preview_data_url,omitempty"`
+	CapturePreviews       []string                 `json:"capture_previews,omitempty"`
+	DemoMode              bool                     `json:"demo_mode"`
+	TimedPhotoSession     bool                     `json:"timed_photo_session"`
+	TimerRemainingSeconds int                      `json:"timer_remaining_seconds,omitempty"`
+	timedSessionReady     bool
+}
+
+// ExportablePhoto describes a finalized local JPEG without exposing its path.
+type ExportablePhoto struct {
+	SessionID string    `json:"session_id"`
+	SizeBytes int64     `json:"size_bytes"`
+	SavedAt   time.Time `json:"saved_at"`
 }
 
 const (
@@ -151,6 +169,10 @@ func (a *App) startPhotoSessionWithOperator(demo, operatorInitiated bool) (Playe
 		a.mu.Unlock()
 		return PlayerSession{}, errors.New("a photo session is already running")
 	}
+	if a.player.State == string(session.Editing) && !operatorInitiated {
+		a.mu.Unlock()
+		return PlayerSession{}, errors.New("finish or explicitly recover the current photo edit before starting another session")
+	}
 	if a.outputRetrying {
 		a.mu.Unlock()
 		return PlayerSession{}, errors.New("wait for the local output retry to finish before starting another session")
@@ -158,6 +180,46 @@ func (a *App) startPhotoSessionWithOperator(demo, operatorInitiated bool) (Playe
 	if a.retentionBusy {
 		a.mu.Unlock()
 		return PlayerSession{}, errors.New("wait for local retention cleanup to finish before starting a session")
+	}
+
+	// Reserve the station profile while the read-only readiness probe runs.
+	// This prevents settings and frame-package changes between observation and
+	// the immutable runtime config snapshot used by the workflow.
+	a.settingsSaving = true
+	readinessConfig := a.stationConfig
+	readinessConfig.Frame.ConfigPath = a.framePath
+	readinessConfig.Storage.SessionsDir = a.workDir
+	readinessConfig.Storage.OutputDir = a.outputDir
+	readinessConfigPath := a.settingsPath
+	a.mu.Unlock()
+
+	preflightCtx, preflightCancel := context.WithTimeout(a.playerBaseContext(), 15*time.Second)
+	readiness := resolveStationProfile(preflightCtx, readinessConfig, readinessConfigPath, demo, nil)
+	preflightCancel()
+
+	a.mu.Lock()
+	a.settingsSaving = false
+	if !readiness.Ready {
+		problems := strings.Join(readiness.Problems, "; ")
+		a.mu.Unlock()
+		return PlayerSession{}, fmt.Errorf("station profile is not ready: %s", problems)
+	}
+	snapshotConfig := readinessConfig
+	if demo {
+		snapshotConfig.Camera.Provider = "fake"
+		snapshotConfig.Camera.Device = ""
+		snapshotConfig.Camera.Width = 640
+		snapshotConfig.Camera.Height = 480
+		snapshotConfig.Camera.FPS = 30
+	}
+	profileSnapshot, snapshotErr := workflow.BuildModularProfileSnapshot(snapshotConfig, readiness)
+	if snapshotErr != nil {
+		a.mu.Unlock()
+		return PlayerSession{}, fmt.Errorf("build immutable modular profile snapshot: %w", snapshotErr)
+	}
+	if a.playerRunning || a.outputRetrying || a.retentionBusy {
+		a.mu.Unlock()
+		return PlayerSession{}, errors.New("station state changed during profile readiness check; try again")
 	}
 	id, err := newPlayerSessionID()
 	if err != nil {
@@ -169,12 +231,23 @@ func (a *App) startPhotoSessionWithOperator(demo, operatorInitiated bool) (Playe
 		a.mu.Unlock()
 		return PlayerSession{}, fmt.Errorf("generate customer session token: %w", err)
 	}
+	a.activeProfileSnapshot = profileSnapshot
 	if operatorInitiated {
 		if controller := a.operatorController(); controller != nil {
 			controller.Lock()
 		}
 	}
 	runConfig := a.playerRuntimeConfigLocked()
+	a.timedEndRequested = false
+	runConfig.timedPhotoSession = profileSnapshot.Modules.PhotoSession.Enabled
+	if runConfig.timedPhotoSession {
+		runConfig.timedTriggers = make(chan session.PhotoTriggerEvent, 16)
+		runConfig.timedCustomerEnd = make(chan time.Time, 1)
+		a.timedTriggers = runConfig.timedTriggers
+		a.timedCustomerEnd = runConfig.timedCustomerEnd
+	} else {
+		a.timedTriggers, a.timedCustomerEnd = nil, nil
+	}
 	mode, message := "Windows webcam", "Preparing camera and frame…"
 	if runtime.GOOS == "linux" {
 		mode = "Linux V4L2 webcam"
@@ -182,7 +255,7 @@ func (a *App) startPhotoSessionWithOperator(demo, operatorInitiated bool) (Playe
 	if demo {
 		mode, message = "Synthetic camera", "Preparing a demo capture…"
 	}
-	a.player = PlayerSession{ID: id, CustomerToken: token, State: "preflight", Total: runConfig.shotCount, Message: message, CameraMode: mode, DemoMode: demo}
+	a.player = PlayerSession{ID: id, CustomerToken: token, State: "preflight", Total: runConfig.shotCount, Message: message, CameraMode: mode, DemoMode: demo, TimedPhotoSession: runConfig.timedPhotoSession}
 	ctx, cancel := context.WithCancel(a.playerBaseContext())
 	a.playerCancel, a.playerRunning = cancel, true
 	snapshot := clonePlayerSession(a.player)
@@ -240,12 +313,17 @@ func (a *App) ContinuePhotoSession(sessionToken string) (PlayerSession, error) {
 		a.mu.Unlock()
 		return PlayerSession{}, fmt.Errorf("cannot continue a session in state %q", a.player.State)
 	}
+	if a.player.TimedPhotoSession {
+		a.mu.Unlock()
+		return PlayerSession{}, errors.New("timed photo sessions cannot be resumed yet; preserve the interrupted session and start a new one")
+	}
 	if a.player.Captured >= a.player.Total {
 		a.mu.Unlock()
 		return PlayerSession{}, errors.New("all photos have already been captured; start a new session")
 	}
 	resumeCount, demo := a.player.Captured, a.player.DemoMode
 	runConfig := a.playerRuntimeConfigLocked()
+	runConfig = restoreRuntimeConfigFromProfile(runConfig, runConfig.profileSnapshot)
 	a.player.State = "reconnecting"
 	a.player.Message = "Reopening the camera; completed photos will be kept…"
 	a.player.ErrorMessage = ""
@@ -346,6 +424,10 @@ func (a *App) DismissPhotoSession(sessionToken string) (PlayerSession, error) {
 	if a.playerRunning {
 		a.mu.Unlock()
 		return PlayerSession{}, errors.New("cancel the running session before returning to the start screen")
+	}
+	if a.player.State == string(session.Editing) {
+		a.mu.Unlock()
+		return PlayerSession{}, errors.New("confirm the current photo edit before returning to the start screen")
 	}
 	if a.outputRetrying {
 		a.mu.Unlock()
@@ -540,7 +622,116 @@ func (a *App) retryPhotoOutput(sessionID string, recovered *session.RecoveryItem
 	return snapshot, nil
 }
 
+// ListExportablePhotos returns finalized local JPEGs available to the Operator.
+func (a *App) ListExportablePhotos() ([]ExportablePhoto, error) {
+	if err := a.requireOperator(); err != nil {
+		return nil, err
+	}
+	if err := a.preparePlayerPaths(); err != nil {
+		return nil, err
+	}
+	rootInfo, err := os.Lstat(a.outputDir)
+	if err != nil {
+		return nil, fmt.Errorf("inspect local photo output folder: %w", err)
+	}
+	if !rootInfo.IsDir() || rootInfo.Mode()&os.ModeSymlink != 0 {
+		return nil, errors.New("local photo output folder is not a safe directory")
+	}
+	entries, err := os.ReadDir(a.outputDir)
+	if err != nil {
+		return nil, fmt.Errorf("list finalized local photos: %w", err)
+	}
+	photos := make([]ExportablePhoto, 0, len(entries))
+	for _, entry := range entries {
+		if !entry.IsDir() || !isPlayerSessionID(entry.Name()) {
+			continue
+		}
+		sessionDir := filepath.Join(a.outputDir, entry.Name())
+		dirInfo, err := os.Lstat(sessionDir)
+		if err != nil || !dirInfo.IsDir() || dirInfo.Mode()&os.ModeSymlink != 0 {
+			continue
+		}
+		if err := stationconfig.ValidateStorageChild(a.outputDir, sessionDir); err != nil {
+			continue
+		}
+		photoPath := filepath.Join(sessionDir, "photo.jpg")
+		photoInfo, err := os.Lstat(photoPath)
+		if err != nil || !photoInfo.Mode().IsRegular() || photoInfo.Size() < 1 {
+			continue
+		}
+		photos = append(photos, ExportablePhoto{
+			SessionID: entry.Name(),
+			SizeBytes: photoInfo.Size(),
+			SavedAt:   photoInfo.ModTime(),
+		})
+	}
+	sort.Slice(photos, func(i, j int) bool {
+		return photos[i].SavedAt.After(photos[j].SavedAt)
+	})
+	return photos, nil
+}
+
 // OpenPhotoOutputFolder opens Explorer on the finalized image for this session.
+// ExportPhoto opens a native Save dialog and copies the finalized local JPEG.
+// It is deliberately Operator-only and never changes the saved session.
+func (a *App) ExportPhoto(sessionID string) (string, error) {
+	if err := a.requireOperator(); err != nil {
+		return "", err
+	}
+	if a.ctx == nil {
+		return "", errors.New("the export file picker is unavailable before the UI starts")
+	}
+	source, err := a.finalizedPhotoPath(sessionID)
+	if err != nil {
+		return "", err
+	}
+	destination, err := wailsruntime.SaveFileDialog(a.ctx, wailsruntime.SaveDialogOptions{
+		Title:           "Export finalized photo",
+		DefaultFilename: "photobooth-" + sessionID[:8] + ".jpg",
+		Filters:         []wailsruntime.FileFilter{{DisplayName: "JPEG image", Pattern: "*.jpg;*.jpeg"}},
+	})
+	if err != nil {
+		return "", fmt.Errorf("choose export destination: %w", err)
+	}
+	if strings.TrimSpace(destination) == "" {
+		return "", nil // user cancelled the dialog
+	}
+	return output.ExportJPEG(context.Background(), source, destination)
+}
+
+func (a *App) finalizedPhotoPath(sessionID string) (string, error) {
+	if !isPlayerSessionID(sessionID) {
+		return "", errors.New("invalid session ID")
+	}
+	if err := a.preparePlayerPaths(); err != nil {
+		return "", err
+	}
+	path := filepath.Join(a.outputDir, sessionID, "photo.jpg")
+	if err := stationconfig.ValidateStorageChild(a.outputDir, filepath.Dir(path)); err != nil {
+		return "", fmt.Errorf("validate finalized photo session: %w", err)
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return "", fmt.Errorf("find finalized local photo: %w", err)
+	}
+	if !info.Mode().IsRegular() || info.Size() < 1 {
+		return "", errors.New("finalized local photo is not a non-empty regular file")
+	}
+	return path, nil
+}
+
+// exportPhotoToPath is separated from the native dialog for deterministic tests.
+func (a *App) exportPhotoToPath(sessionID, destination string) (string, error) {
+	if err := a.requireOperator(); err != nil {
+		return "", err
+	}
+	source, err := a.finalizedPhotoPath(sessionID)
+	if err != nil {
+		return "", err
+	}
+	return output.ExportJPEG(context.Background(), source, destination)
+}
+
 func (a *App) OpenPhotoOutputFolder(sessionID string) error {
 	if err := a.requireOperator(); err != nil {
 		return err
@@ -573,8 +764,12 @@ func (a *App) runPhotoSession(ctx context.Context, sessionID string, resumeCount
 		if demo {
 			provider = fakecamera.New()
 		} else {
-			provider = newConfiguredCameraProvider(runConfig.stationConfig, func(event recovery.Event) {
+			provider = newSessionPreviewProvider(newConfiguredCameraProvider(runConfig.stationConfig, func(event recovery.Event) {
 				a.handleRecoveryEvent(sessionID, event)
+			}), func(frame sessionCameraPreviewFrame) {
+				if a.ctx != nil {
+					wailsruntime.EventsEmit(a.ctx, sessionCameraPreviewEventName, frame)
+				}
 			})
 		}
 	}
@@ -608,6 +803,7 @@ func (a *App) runPhotoSession(ctx context.Context, sessionID string, resumeCount
 		return
 	}
 	a.playerRunning, a.playerCancel = false, nil
+	a.timedTriggers, a.timedCustomerEnd = nil, nil
 	a.player.Captured, a.player.CurrentShot = len(result.CapturePaths), len(result.CapturePaths)
 	a.player.CountdownSeconds = 0
 	a.player.CapturePreviews = previews
@@ -624,7 +820,11 @@ func (a *App) runPhotoSession(ctx context.Context, sessionID string, resumeCount
 	} else {
 		a.player.State = string(result.State)
 		a.player.ErrorMessage = ""
-		a.player.Message = playerCompletionMessage(result)
+		if result.State == session.Editing {
+			a.player.Message = "Your photos are ready. Review them, choose a frame and confirm your edit before the final photo is rendered or saved."
+		} else {
+			a.player.Message = playerCompletionMessage(result)
+		}
 	}
 	snapshot := clonePlayerSession(a.player)
 	a.mu.Unlock()
@@ -647,7 +847,13 @@ func (a *App) handleWorkflowEvent(sessionID string, event workflow.Event) {
 		// loaded the final preview/output metadata. Keep the UI in its current
 		// non-terminal state until runPhotoSession publishes the final snapshot.
 		if event.State.Terminal() {
-			a.player.Message = "Finalizing photo previews and local output…"
+			a.player.Message = "Finalizing photo previews and local output..."
+		} else if event.State == session.Editing {
+			// The Runner has closed the camera and persisted PhaseEditing, but
+			// this goroutine has not yet projected all capture previews or
+			// released playerRunning. Publish Editing only from runPhotoSession
+			// after that final customer-safe snapshot is ready.
+			a.player.Message = "Your photos are ready. Preparing the gallery..."
 		} else {
 			a.player.State, a.player.Message = string(event.State), event.Message
 		}
@@ -659,6 +865,27 @@ func (a *App) handleWorkflowEvent(sessionID string, event workflow.Event) {
 		} else {
 			a.player.Message = fmt.Sprintf("Capturing shot %d of %d…", event.Shot, event.Total)
 		}
+	case "timed_session_started":
+		a.player.TimedPhotoSession = true
+		a.player.timedSessionReady = true
+		a.player.TimerRemainingSeconds = event.Seconds
+		a.player.Message = "Your photo session is ready. Tap Take photo when you are ready."
+	case "timed_session_tick":
+		a.player.TimerRemainingSeconds = max(0, event.Seconds)
+	case "capture_interval":
+		a.player.CountdownSeconds = max(0, event.Seconds)
+		if event.Seconds > 0 {
+			a.player.Message = "Please wait before taking another photo."
+		} else {
+			a.player.Message = "You can take another photo when you are ready."
+		}
+	case "trigger_rejected":
+		if event.Message != "" {
+			a.player.Message = event.Message
+		}
+	case "photo_quota_reached":
+		a.player.TimerRemainingSeconds = max(0, a.player.TimerRemainingSeconds)
+		a.player.Message = "You have taken all available photos. You can finish the session now or wait for the timer."
 	case "captured":
 		a.player.Captured = max(a.player.Captured, event.Shot)
 		a.player.CurrentShot, a.player.CountdownSeconds = event.Shot, 0

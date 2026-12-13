@@ -75,11 +75,10 @@ func (i *IMFMediaSource) Stop() error {
 	}
 	return nil
 }
-func (i *IMFMediaSource) Release() error {
-	r1, _, _ := syscall.SyscallN(i.S.Release, uintptr(unsafe.Pointer(i)))
-	if r1 != consts.S_OK {
-		return consts.HResultError{Code: r1}
-	}
 
+// Release implements IUnknown::Release, whose return value is a reference
+// count (ULONG), not an HRESULT. A non-zero count is not a cleanup failure.
+func (i *IMFMediaSource) Release() error {
+	_, _, _ = syscall.SyscallN(i.S.Release, uintptr(unsafe.Pointer(i)))
 	return nil
 }

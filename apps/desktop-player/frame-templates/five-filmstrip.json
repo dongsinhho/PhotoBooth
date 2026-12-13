@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "name": "Classic Five ? Filmstrip",
+  "canvas": {
+    "width": 700,
+    "height": 2200,
+    "background": "#282522",
+    "border": {
+      "color": "#e9dfd2",
+      "thickness": 14
+    }
+  },
+  "slots": [
+    {
+      "id": "photo-1",
+      "x": 80,
+      "y": 75,
+      "width": 540,
+      "height": 360,
+      "fit": "cover",
+      "background": "#f5f0eb",
+      "border": {
+        "color": "#ffffff",
+        "thickness": 10,
+        "inset": 0
+      }
+    },
+    {
+      "id": "photo-2",
+      "x": 80,
+      "y": 495,
+      "width": 540,
+      "height": 360,
+      "fit": "cover",
+      "background": "#f5f0eb",
+      "border": {
+        "color": "#ffffff",
+        "thickness": 10,
+        "inset": 0
+      }
+    },
+    {
+      "id": "photo-3",
+      "x": 80,
+      "y": 915,
+      "width": 540,
+      "height": 360,
+      "fit": "cover",
+      "background": "#f5f0eb",
+      "border": {
+        "color": "#ffffff",
+        "thickness": 10,
+        "inset": 0
+      }
+    },
+    {
+      "id": "photo-4",
+      "x": 80,
+      "y": 1335,
+      "width": 540,
+      "height": 360,
+      "fit": "cover",
+      "background": "#f5f0eb",
+      "border": {
+        "color": "#ffffff",
+        "thickness": 10,
+        "inset": 0
+      }
+    },
+    {
+      "id": "photo-5",
+      "x": 80,
+      "y": 1755,
+      "width": 540,
+      "height": 360,
+      "fit": "cover",
+      "background": "#f5f0eb",
+      "border": {
+        "color": "#ffffff",
+        "thickness": 10,
+        "inset": 0
+      }
+    }
+  ],
+  "text": [
+    {
+      "value": "MEMORIES",
+      "x": 230,
+      "y": 2150,
+      "scale": 1.4,
+      "color": "#f4eee5"
+    }
+  ],
+  "jpeg_quality": 92
+}

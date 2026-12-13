@@ -8,6 +8,7 @@ const (
 	AwaitingPayment State = "awaiting_payment"
 	Capturing       State = "capturing"
 	Rendering       State = "rendering"
+	Editing         State = "editing"
 	Output          State = "output"
 	Delivery        State = "delivery"
 	Completed       State = "completed"
@@ -35,6 +36,8 @@ func CanTransition(from, to State) bool {
 	case AwaitingPayment:
 		return to == Capturing || to == Failed || to == Cancelled || to == TimedOut
 	case Capturing:
+		return to == Editing || to == Rendering || to == Failed || to == Cancelled || to == TimedOut
+	case Editing:
 		return to == Rendering || to == Failed || to == Cancelled || to == TimedOut
 	case Rendering:
 		return to == Output || to == Failed || to == Cancelled || to == TimedOut

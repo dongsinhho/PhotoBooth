@@ -1007,8 +1007,8 @@ func TestPartialCaptureRemainsStagedAndExplicitContinueRetakesIt(t *testing.T) {
 	}
 }
 
-func TestPublishedCaptureWithStaleManifestIsReconciledOnExplicitContinue(t *testing.T) {
-	runner, cfg, workDir, outputDir := newTestRunner(t, fake.New(), testFrameConfig(t), nil)
+func TestFixedCountPublishedCaptureWithStaleManifestRemainsInspectOnly(t *testing.T) {
+	runner, cfg, workDir, _ := newTestRunner(t, fake.New(), testFrameConfig(t), nil)
 	injected := errors.New("simulated interruption before manifest progress update")
 	runner.writeManifest = func(sessionDir string, manifest session.Manifest) error {
 		if manifest.Phase == session.PhaseCapturing && manifest.CompletedShots == 1 {
@@ -1029,28 +1029,12 @@ func TestPublishedCaptureWithStaleManifestIsReconciledOnExplicitContinue(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(scan.Items) != 1 || scan.Items[0].Status != session.RecoveryResumeAvailable ||
+	if len(scan.Items) != 1 || scan.Items[0].Status != session.RecoveryInspectOnly ||
 		scan.Items[0].Manifest == nil || scan.Items[0].Manifest.CompletedShots != 0 || scan.Items[0].CompletedShots != 1 {
-		t.Fatalf("recovery scan=%+v, want one durable capture ahead of manifest", scan)
+		t.Fatalf("recovery scan=%+v, want fixed-count mismatch to remain inspect-only without a trigger reservation", scan)
 	}
-
-	resume := &Runner{Camera: fake.New(), Renderer: render.New(), Output: output.NewLocal(outputDir),
-		Sleep: func(ctx context.Context, _ time.Duration) error { return ctx.Err() }}
-	cfg.ResumeSession = true
-	cfg.ResumeCaptureCount = 1
-	resumed, err := resume.Run(context.Background(), cfg)
-	if err != nil {
-		t.Fatalf("Continue should reconcile the atomically published capture: %v", err)
-	}
-	if resumed.State != session.Completed || len(resumed.CapturePaths) != cfg.CaptureCount {
-		t.Fatalf("resumed result=%+v, want completed session", resumed)
-	}
-	manifest, err := session.ReadManifest(filepath.Join(workDir, resumed.SessionID))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if manifest.CompletedShots != cfg.CaptureCount || manifest.Phase != session.PhaseOutputFinalized {
-		t.Fatalf("reconciled manifest=%+v, want finalized manifest with all captures", manifest)
+	if len(manifestCapturePaths(t, workDir, interrupted.SessionID)) != 1 {
+		t.Fatal("read-only discovery changed or duplicated the atomically published capture")
 	}
 }
 
@@ -1211,8 +1195,8 @@ func TestSessionManifestRecordsCurrentDeliveryAndPaymentPolicies(t *testing.T) {
 		t.Fatalf("NewSessionManifest: %v", err)
 	}
 	if manifest.MediaDeliveryMode != stationconfig.MediaDeliveryModeLocal ||
-		manifest.PaymentMode != stationconfig.PaymentModeDisabled {
-		t.Fatalf("manifest policies=%q/%q, want local/disabled", manifest.MediaDeliveryMode, manifest.PaymentMode)
+		manifest.PaymentMode != stationconfig.PaymentModeNotRequired {
+		t.Fatalf("manifest policies=%q/%q, want local/not_required", manifest.MediaDeliveryMode, manifest.PaymentMode)
 	}
 
 	cfg.MediaDeliveryMode = "lan"

@@ -1,7 +1,7 @@
 # Product Plan: From Idea to Commercial Launch
 
 Status: Proposed execution plan
-Last updated: 2026-10-31
+Last updated: 2026-12-07
 Planning horizon: 12-16 weeks to a private pilot is an initial estimate, not a commitment. Hardware and SDK issues may change it.
 
 ## Strategy
@@ -248,7 +248,7 @@ Automated root/Wails tests, Wails vet, Windows clean build and Linux auth-packag
 
 Partial UI smoke on ShinPc passed in disposable profiles: startup in Customer Mode, hidden five-tap PB-logo gesture opening the Operator PIN keypad, Cancel removing keypad controls while guest Start remains visible, synthetic-only preview disabled without touching the physical webcam, and a complete three-shot synthetic guest capture/render/local save. All test outputs and disposable profiles were removed afterwards. The WebView receives no credential-existence status and configured/unconfigured authentication failures share one generic binding error.
 
-PIN wrong/correct entry, authenticated Settings, Change PIN, Return, live five-minute timeout, authenticated Exit, first-time setup notice, and physical camera/printer acceptance remain pending. Backend unit tests and Windows build pass but are not substitutes for these UI acceptance gates. See HANDOFF_2026-11-21-operator-mode.md.
+PIN wrong/correct entry, authenticated Settings, Change PIN, Return, live five-minute timeout, authenticated Exit, first-time setup notice, and physical camera/printer acceptance remain pending. Backend unit tests and Windows build pass but are not substitutes for these UI acceptance gates. See HANDOFF_LATEST.md.
 
 
 A disposable manual auth acceptance runner is available at apps/desktop-player/run-operator-auth-acceptance.ps1. It provisions a temporary PIN through the interactive CLI, launches synthetic-only Wails, supports repeat launch for persisted-backoff testing, and deletes the disposable profile on exit. The script parses successfully but has not yet been run interactively; wrong/correct PIN, Settings, Change PIN, timeout and authenticated Exit remain manual acceptance items.
@@ -275,3 +275,23 @@ Wails v2.17.1 is now the selected production UI for both initial platforms. The 
 A Linux .deb builder now derives GTK3/WebKit2GTK 4.1 runtime dependencies from the built ELF and packages the Wails binary, desktop launcher, icon, license notices and opt-in per-user XDG autostart helper. The native Windows Wails build, versioned release ZIP and third-party-notice install/tamper smoke also pass locally; NSIS compilation is covered by the Windows CI workflow. Local WSL Ubuntu 26.04 package and autostart smoke tests pass. The production .deb must be built on Ubuntu 24.04 CI; WSL 26.04 t64 dependency metadata must not be reused on the target.
 
 Production acceptance remains open: native Ubuntu 24.04 GUI/camera/hotplug, Windows 11 8 GiB and Ubuntu 24.04 4 GiB resource budgets, touchscreen, physical printer, full-day kiosk soak, installer upgrade/rollback/uninstall and trusted publisher signing. No production release claim should be made from CI build success alone.
+
+
+## 2026-12-07 - Modular customer operation model
+
+The product owner has defined PhotoBooth as four configurable modules rather than one fixed customer capture flow:
+
+1. Payment — supports operator-configured required or not-required/free sessions. Intended provider families are direct QR payment, QR link with trusted webhook confirmation, and optional coin/bill acceptor hardware.
+2. Photo Session — timed camera session; customer may trigger a configured number of still photos through touch, mouse or a supported external accessory; video recording is optional.
+3. Output Editing — customer reviews all captured photos and selects photos plus operator-enabled frame/filter presets to compose final output.
+4. Save / Export — local persistence plus independently optional cloud publication/QR download and printer output.
+
+Option C was selected for payment policy: the operator can configure payment as mandatory or not required. Payment must not be inferred from a displayed QR or a customer-side claim; required sessions need trusted authorization before camera initialization.
+
+The customer journey is now module-driven: Ready → (Payment if required) → timed Photo Session → Output Editing → Save / Export → Delivery → Ready. This is a logical flow, not a mandate that every station expose every optional provider. Module enablement and provider capabilities are station-configured and snapshotted per session.
+
+The detailed operation model, state machine, module contracts, security boundaries, current capability audit, implementation phases, acceptance matrix and open decisions are maintained in [MODULAR_OPERATION_PLAN.md](MODULAR_OPERATION_PLAN.md). That document is authoritative for customer operation design and supersedes any assumption in the earlier MVP outline that the final customer experience is only Idle Preview → fixed-count Capture → Result.
+
+**Implementation status must remain explicit:** current still-photo capture, local saving, frame-layout rendering/package management, printer submission contract and operator PIN exist. Payment providers, timed customer sessions, external trigger adapters, video recording, customer photo gallery/selection, dynamic filters, decorative overlay composition and cloud QR delivery are not yet implemented. Physical printer acceptance remains pending.
+
+The existing Wails deployment decision and deployment acceptance gates remain in force. This product-model change does not reopen Wails v2.17.1, Go modular-monolith architecture, Customer/Operator security boundaries or platform targets.

@@ -163,7 +163,7 @@ func (a *App) UninstallFramePackage(packageID, version string) error {
 }
 
 // ActivateFramePackage creates a rollback point, then updates the station config.
-// The configured shot count follows the selected frame's validated slot count.
+// The capture quota is independent from the selected frame slot count.
 func (a *App) ActivateFramePackage(packageID, version string) (PlayerSettings, error) {
 	if err := a.requireOperator(); err != nil {
 		return PlayerSettings{}, err
@@ -179,7 +179,12 @@ func (a *App) ActivateFramePackage(packageID, version string) (PlayerSettings, e
 		return PlayerSettings{}, err
 	}
 	cfg.Frame.ConfigPath = info.FramePath
-	cfg.Capture.Shots = info.SlotCount
+	if info.SlotCount > cfg.Capture.Shots {
+		if abortErr := manager.AbortActivation(); abortErr != nil {
+			return PlayerSettings{}, fmt.Errorf("selected frame needs %d slots but capture quota is %d; abort activation: %w", info.SlotCount, cfg.Capture.Shots, abortErr)
+		}
+		return PlayerSettings{}, fmt.Errorf("selected frame needs %d slots but capture quota is %d; increase the capture quota first", info.SlotCount, cfg.Capture.Shots)
+	}
 	if err := cfg.Validate(); err != nil {
 		if abortErr := manager.AbortActivation(); abortErr != nil {
 			return PlayerSettings{}, fmt.Errorf("validate frame profile: %v; abort activation: %w", err, abortErr)
@@ -229,7 +234,10 @@ func (a *App) RollbackActiveFrame() (PlayerSettings, error) {
 	if err != nil {
 		return PlayerSettings{}, fmt.Errorf("validate restored frame: %w", err)
 	}
-	cfg.Frame.ConfigPath, cfg.Capture.Shots = restoredPath, slots
+	if slots > cfg.Capture.Shots {
+		return PlayerSettings{}, fmt.Errorf("restored frame needs %d slots but the current capture quota is %d", slots, cfg.Capture.Shots)
+	}
+	cfg.Frame.ConfigPath = restoredPath
 	if err := cfg.Validate(); err != nil {
 		return PlayerSettings{}, fmt.Errorf("validate restored station config: %w", err)
 	}

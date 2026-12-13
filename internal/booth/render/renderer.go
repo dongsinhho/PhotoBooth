@@ -271,6 +271,15 @@ func parseColor(value, label string) (color.RGBA, error) {
 // Render composes one local image per slot into a deterministic JPEG.
 // Input paths must match slot order; JPEG and PNG inputs are supported.
 func (r *Renderer) Render(ctx context.Context, configPath string, inputPaths []string, outputPath string) error {
+	return r.RenderWithFilter(ctx, configPath, "", inputPaths, outputPath)
+}
+
+// RenderWithFilter applies one deterministic preset to every selected source
+// image before slot fitting and composition. Empty preset means original.
+func (r *Renderer) RenderWithFilter(ctx context.Context, configPath, filterID string, inputPaths []string, outputPath string) error {
+	if err := validateFilterID(filterID); err != nil {
+		return err
+	}
 	cfg, err := LoadConfig(ctx, configPath)
 	if err != nil {
 		return err
@@ -290,7 +299,11 @@ func (r *Renderer) Render(ctx context.Context, configPath string, inputPaths []s
 		if err != nil {
 			return fmt.Errorf("decode input image %d: %w", i+1, err)
 		}
-		sources[i] = img
+		filtered, filterErr := ApplyFilter(ctx, img, filterID)
+		if filterErr != nil {
+			return fmt.Errorf("apply filter to input image %d: %w", i+1, filterErr)
+		}
+		sources[i] = filtered
 	}
 	background, _ := parseColor(cfg.Canvas.Background, "canvas.background")
 	canvas := image.NewRGBA(image.Rect(0, 0, cfg.Canvas.Width, cfg.Canvas.Height))
