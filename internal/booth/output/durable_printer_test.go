@@ -1,6 +1,7 @@
 package output
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -235,6 +236,40 @@ func TestDurablePrinterUnknownOutcomeIsPersistedUncertainAndBlocksRetry(t *testi
 	}
 	if target.callCount() != 1 {
 		t.Fatalf("printer target calls=%d, want exactly one", target.callCount())
+	}
+}
+
+func TestUncertainPrintSurvivesNewPrinterInstanceAndLocalSave(t *testing.T) {
+	root, sessionID, renderedPath, _ := newDurablePrinterFixture(t, session.ManifestVersion)
+	target := &durablePrinterTarget{run: func(context.Context, Job) (TargetOutput, error) {
+		return TargetOutput{}, errors.New("submission outcome unavailable")
+	}}
+	job := Job{SessionID: sessionID, SourcePath: renderedPath}
+	if _, err := newTestDurablePrinter(t, root, target).Execute(context.Background(), job); err == nil {
+		t.Fatal("expected uncertain print outcome")
+	}
+	// A fresh adapter must honor the persisted attempt instead of sending twice.
+	if _, err := newTestDurablePrinter(t, root, target).Execute(context.Background(), job); err == nil {
+		t.Fatal("fresh adapter unexpectedly resubmitted uncertain print")
+	}
+	if target.callCount() != 1 {
+		t.Fatalf("printer target calls=%d, want 1", target.callCount())
+	}
+	local, err := NewLocal(filepath.Join(t.TempDir(), "photos")).Execute(context.Background(), job)
+	if err != nil {
+		t.Fatalf("local save after uncertain print: %v", err)
+	}
+	source, err := os.ReadFile(renderedPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := os.ReadFile(local.OutputPath)
+	if err != nil || !bytes.Equal(saved, source) {
+		t.Fatalf("local save differs from rendered source: %v", err)
+	}
+	manifest, err := session.ReadManifest(filepath.Join(root, sessionID))
+	if err != nil || len(manifest.PrintAttempts) != 1 || manifest.PrintAttempts[0].Status != session.PrintStatusUncertain {
+		t.Fatalf("uncertain attempt not preserved: %+v, %v", manifest.PrintAttempts, err)
 	}
 }
 

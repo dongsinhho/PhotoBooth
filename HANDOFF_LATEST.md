@@ -2047,3 +2047,14 @@ The next independent preparation is the Cloud identity foundation's real Postgre
 
 - Windows lists DS-RX1 with `Photobooth-port` identified as a Multi file port; this is a virtual queue, not proof of a physical printer. No print job was sent. Five runs of the durable-printer, local-save independence on printer failure, and local retry test group passed on Windows. These use controlled test doubles/fixtures and do not establish physical printer/media acceptance.
 - The cloudservice unit suite passed with no PostgreSQL URL set; the opt-in PostgreSQL integration test was skipped in this run. Earlier real PostgreSQL/backup results remain scoped as in sections 98–106. Cloud deployment and media feature work remain subject to the Local Save/Export/LAN gates in the modular plan. Remaining F1–F3 ENOSPC/export test changes are uncommitted.
+
+## 115. F4 uncertain print across adapter restart
+
+- Added a fixture-based test for an uncertain print submission: a new durable printer adapter instance refuses to resubmit the persisted uncertain attempt; independent local save still writes bytes matching the rendered source and leaves the uncertain attempt intact. This simulates adapter re-creation, not an actual application restart or physical printer.
+- `go test -count=3 ./internal/booth/output`, `go vet ./internal/booth/output` and `git diff --check` passed on Windows. No print job was sent. F4 physical printer/media and cloud deployment gates remain open. The new test is uncommitted.
+
+## 116. SignPath approval reported and MVP release preparation
+
+- On 2026-12-20 the owner reported SignPath approval and requested a customer MVP. Project/approval scope and SignPath signing configuration have not yet been independently verified; no SignPath-signed artifact or production release is claimed.
+- GitHub PR #7 points to `3e04625`; Ubuntu candidate CI passed and Windows preview CI was in progress when checked. The repository currently exposes no Actions secrets or variables at repository scope. The Windows pipeline produces self-signed/unsigned preview artifacts, not a SignPath release.
+- Production package scripts currently require a local private-key certificate and a pinned signer; the trusted publisher list is empty. Remote signing requires an explicit staged artifact/manifest/installer signing and verification flow without weakening trust checks. See `docs/licensing/SIGNPATH_MVP_RELEASE_CHECKPOINT.md`. Asked the owner for non-secret project/organization/policy/artifact configuration and to configure the API token directly in GitHub Secrets, not chat. Windows target pilot and installer acceptance remain open.
