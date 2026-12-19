@@ -91,9 +91,16 @@ try {
     if ($LASTEXITCODE -eq 0 -and $revisionOutput) {
         $revision = ([string]$revisionOutput).Trim()
     }
-    $statusOutput = @(& git -C $repoRoot status --porcelain 2>$null)
-    if ($LASTEXITCODE -eq 0) {
-        $workingTreeDirty = ($statusOutput.Count -gt 0)
+    # Compare contents, not status stat-cache entries: regenerated files can
+    # differ only in checkout line endings while producing the same Git blob.
+    & git -C $repoRoot diff --quiet --no-ext-diff -- 2>$null
+    $unstagedExit = $LASTEXITCODE
+    & git -C $repoRoot diff --cached --quiet --no-ext-diff -- 2>$null
+    $stagedExit = $LASTEXITCODE
+    $untracked = @(& git -C $repoRoot ls-files --others --exclude-standard 2>$null)
+    $untrackedExit = $LASTEXITCODE
+    if ($unstagedExit -in @(0, 1) -and $stagedExit -in @(0, 1) -and $untrackedExit -eq 0) {
+        $workingTreeDirty = ($unstagedExit -eq 1 -or $stagedExit -eq 1 -or $untracked.Count -gt 0)
     }
 }
 catch {
