@@ -2,7 +2,7 @@
 
 Status: preparation; no SignPath-signed artifact or production release has been verified.
 
-The owner reported SignPath approval on 2026-12-20. The approval scope, project settings and signing policy still need to be checked against the actual SignPath project. Never place API tokens or private keys in this repository, issue text, logs or release artifacts.
+On 2026-12-20 the owner provided SignPath's written response: the modified source-only camera dependency is not necessarily disqualifying, subject to transparency, licensing, verifiable builds and review. SignPath invited an application; this is not project approval. The signed-in account has no SignPath organization or PhotoBooth project. Never place API tokens or private keys in this repository, issue text, logs or release artifacts.
 
 ## Integration facts and blockers
 
