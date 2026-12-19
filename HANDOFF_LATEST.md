@@ -1,15 +1,17 @@
-# PhotoBooth — Latest Engineering Handoff
+# PhotoBooth â€” Latest Engineering Handoff
 
-**Checkpoint date:** 2026-12-13 (Phase E modular Customer Mode implementation complete; visual acceptance pending)
+**Checkpoint date:** 2026-12-17 (F3 QR/download acceptance passed on iPhone; Android deferred)
 **Repository:** https://github.com/dongsinhho/PhotoBooth
-**Primary local worktree:** `C:\Users\sinhv\OneDrive\Máy tính\Work\Go\PhotoBooth`
+**Primary local worktree:** `C:\Users\sinhv\OneDrive\MÃ¡y tÃ­nh\Work\Go\PhotoBooth`
 **Current branch:** `feat/enhance-ui`
-**Current HEAD:** `223f53a` — `enhance ui`
+**Current HEAD:** `befdfff` - `checkpoint: local output and cloud identity foundation`
 **Remote branch:** `origin/feat/enhance-ui` at the same commit
-**Base:** `main` at `b652384` — PR #6 merge
-**Status:** UI branch has uncommitted work. Do not reset, clean, checkout another branch, overwrite, stage, commit, push or merge without explicit user instruction.
+**Base:** `main` at `b652384` â€” PR #6 merge
+**Status:** The F1/F2 and cloud identity checkpoint is committed at `befdfff`. The layered F3 changes remain in the worktree, with no staged paths. See section 69 for the current continuation point.
 
 This is the single current continuation handoff. Older root-level dated handoffs have been superseded and removed; durable engineering decisions/evidence remain in ADRs and knowledge-base documents. The SignPath response checkpoint from the separate `checkpoint/signpath-response-2026-12-06` branch has been consolidated here and in ADR 0038.
+
+> **Latest continuation (2026-12-18):** See the section “79–80” near the end for the current MVP UI, early-end recovery fix, verification and Computer Use blocker. It supersedes older next-step instructions.
 
 ## 1. Immediate continuation brief
 
@@ -20,7 +22,7 @@ The product owner redirected product work from visual-only UI polishing to the m
 3. Output Editing.
 4. Save / Export.
 
-The customer journey must be assembled from enabled station modules, not hard-coded as the previous fixed Start → Capture → Result experience.
+The customer journey must be assembled from enabled station modules, not hard-coded as the previous fixed Start â†’ Capture â†’ Result experience.
 
 **The modular customer-flow implementation is complete for the currently supported scope; do not mistake this for payment/cloud/physical-printer release acceptance.** It contains substantial uncommitted modular foundations: StoreConfig v3, readiness preflight, manifest v4 snapshots, immutable frame/overlay assets, persisted edit recipes, customer gallery/editor UI, the timed Photo Session state machine and Runner, plus Wails customer trigger/early-end controls. Phase C is now accepted for the approved first-release scope (touch/mouse only) with physical B525 Wails customer journey, kiosk behavior and actual process-kill recovery evidence; physical accessories, video and machine power-loss testing are deferred. Phase D snapshots verified frame overlays into sessions and now implements the operator-allowlisted shared-filter pipeline for preview/final render. Payment verification and cloud delivery remain unimplemented. See sections 41-47 for the latest acceptance and implementation evidence.
 
@@ -78,7 +80,7 @@ Environment: Windows development host ShinPc; root Go toolchain reports Go 1.24.
 
 These results establish code/test/build health for the checked-out working tree. They do not establish that the modular operation flow, Linux camera runtime, physical printer, installer lifecycle or production signing has been accepted. Re-run `git diff --check` after subsequent documentation changes.
 
-## 5. Product-plan comparison — implementation status
+## 5. Product-plan comparison â€” implementation status
 
 **Checkpoint note:** the phase status descriptions below were written at earlier checkpoints. Sections 39-42 at the end of this handoff supersede the historical Phase C/D status: Phase C first-release acceptance is complete; Phase D overlay snapshot/composition is now implemented. Other modules remain subject to the status recorded in the current plan and contracts.
 
@@ -88,16 +90,16 @@ These results establish code/test/build health for the checked-out working tree.
 - The Phase A capability audit in `docs/knowledge-base/MODULAR_OPERATION_AUDIT.md` was accepted to proceed on 2026-12-10.
 - It contains the current implementation inventory/capability matrix, target Customer and Operator state diagrams, approved decision log, requirement-to-state/contract/persistence/acceptance traceability and Phase A exit assessment.
 - The audit was cross-checked against current source boundaries in payment, config, session, workflow, render/framepackage, output/printer, Customer Mode and Operator authentication.
-- Source gap: exact text of cancellation/error rules 62–68 was not found in the durable plan or searched repository Markdown. Only the summary that rule 62 is Operator-configurable and rules 63–68 were approved is recorded. Phase B design may proceed, but do not implement or infer behavior depending on these numbered rules until clarified.
+- Source gap: exact text of cancellation/error rules 62â€“68 was not found in the durable plan or searched repository Markdown. Only the summary that rule 62 is Operator-configurable and rules 63â€“68 were approved is recorded. Phase B design may proceed, but do not implement or infer behavior depending on these numbered rules until clarified.
 
-### Phase B — Module/configuration contracts: DESIGN DRAFT CREATED; IMPLEMENTATION NOT STARTED
+### Phase B â€” Module/configuration contracts: DESIGN DRAFT CREATED; IMPLEMENTATION NOT STARTED
 
 - `docs/knowledge-base/MODULAR_CONFIGURATION_CONTRACTS.md` defines a proposed StoreConfig v3 shape, four module contracts, module enable/lock semantics, strict validation/dependency resolution, v1/v2 migration rules, session snapshot/manifest evolution, Go package ownership and implementation sequence.
 - Current application code remains StoreConfig schema v2 and session Manifest schema v3. No schema or runtime code has been changed in this step.
 - Design preserves current strict JSON decoding, safe defaults, relative paths, atomic Save, legacy manifest recovery and the existing printer intent/reconciliation boundary.
 - Provider selection remains intentionally open. Required payment without a verifier, unsupported video, cloud or accessory capability must fail closed; no provider or secret is invented.
 
-### Phase C — Photo Session engine: EXISTING MVP FOUNDATION; TARGET CONTRACT NOT IMPLEMENTED
+### Phase C â€” Photo Session engine: EXISTING MVP FOUNDATION; TARGET CONTRACT NOT IMPLEMENTED
 
 Implemented foundation:
 - Real still-photo workflow with fixed configured shot count, countdown and interval.
@@ -117,7 +119,7 @@ Camera/platform note:
 - However, the current Wails customer entry points still guard real capture and live preview to Windows. `StartPhotoSession` rejects non-Windows real-camera sessions; `StartCameraPreview` also has a Windows-only guard. Linux provider wiring/tests therefore do **not** mean native Ubuntu Wails camera preview/capture is accepted or available to guests.
 - Native Ubuntu 24.04 direct-USB camera acceptance remains pending.
 
-### Phase D — Output Editing engine: PARTIAL FOUNDATION; CUSTOMER EDITOR NOT IMPLEMENTED
+### Phase D â€” Output Editing engine: PARTIAL FOUNDATION; CUSTOMER EDITOR NOT IMPLEMENTED
 
 Implemented:
 - Declarative JSON frame layouts and slot-count validation.
@@ -147,7 +149,7 @@ Implemented:
 
 Implementation validation is recorded in sections 46-47. Manual visual review of the running Wails kiosk and physical touchscreen acceptance at a deployment site remain pending; this is a site acceptance item, not a missing module implementation.
 
-### Phase F — Save / Export: PARTIAL
+### Phase F â€” Save / Export: PARTIAL
 
 Implemented:
 - Durable session-scoped local output with no-overwrite and recovery.
@@ -162,13 +164,13 @@ Not implemented:
 - Video export.
 - Physical printer/media acceptance.
 
-### Phase G — Payment providers: NOT IMPLEMENTED
+### Phase G â€” Payment providers: NOT IMPLEMENTED
 
 - Payment gate boundary exists and is invoked by the workflow before camera/session workspace initialization.
 - Only disabled/free mode is implemented; it performs no network payment verification.
 - No QR generation/provider, QR-link service, webhook verification, coin/bill hardware adapter or paid-session reconciliation exists.
 
-### Phase H — Station/deployment acceptance: PARTIAL
+### Phase H â€” Station/deployment acceptance: PARTIAL
 
 - Wails v2.17.1 production deployment framework and Windows/Linux package pipelines exist.
 - PR #5 and PR #6 are merged.
@@ -212,7 +214,7 @@ The frontend does not yet present a module-driven station journey. The visual wo
 1. Review `docs/knowledge-base/MODULAR_CONFIGURATION_CONTRACTS.md` and confirm the remaining v3 policy details: module locked enforcement, default-frame readiness, session-duration maximum and independent printer/export semantics.
 2. Add a pure effective-capability/profile-readiness resolver with tests. Reject unsupported required capabilities before payment/camera initialization; never infer that an empty frame allowlist means all frames.
 3. Extend session snapshot/manifest with backward-compatible recovery tests; legacy sessions retain their original fixed-count behavior.
-4. Resolve the exact wording of cancellation/error rules 62–68 before implementing any affected cancellation/error behavior.
+4. Resolve the exact wording of cancellation/error rules 62â€“68 before implementing any affected cancellation/error behavior.
 5. Run root Go tests, Wails Go tests and frontend build after each implementation slice. Do not add unsupported provider controls to the UI.
 6. After Phase B exit gate, implement the timed Photo Session engine, then Editing, Customer Mode and Save / Export according to the modular roadmap.
 7. Continue deployment acceptance separately; do not let packaging work replace modular product work.
@@ -228,9 +230,9 @@ Key refinements:
 - Photo Session: customer can end early; no separate Operator early-end control. Previously confirmed timer/camera/quota/video rules remain accepted.
 - Output Editing: one frame applies to all selected photos; frame slot count and dimensions are flexible.
 - Save / Export: prioritize self-hosted cloud using the existing domain/server; cloud/print targets are fixed by Operator station settings.
-- Cancellation/error: rule 62 is Operator-configurable; rules 63–68 are recorded as approved. Their exact numbered wording is not present in this handoff/operation plan and remains a source-traceability gap; see `MODULAR_OPERATION_AUDIT.md`.
+- Cancellation/error: rule 62 is Operator-configurable; rules 63â€“68 are recorded as approved. Their exact numbered wording is not present in this handoff/operation plan and remains a source-traceability gap; see `MODULAR_OPERATION_AUDIT.md`.
 
-The Phase A audit was accepted to proceed on 2026-12-10. Exact wording for rules 62–68 remains a source-traceability gap and must be clarified before implementing affected cancellation/error behavior. Phase B contract design is now drafted in `MODULAR_CONFIGURATION_CONTRACTS.md`. Technical design choices remain: select the first payment API/service and integration mode; define retry/backoff and webhook timeout defaults; choose any future coin/bill device; specify the self-hosted cloud API/security/retention; and detail flexible frame-layout schema/renderer constraints. These technical choices are handled in the relevant Phase B or later work; they do not reopen the approved operational rules.
+The Phase A audit was accepted to proceed on 2026-12-10. Exact wording for rules 62â€“68 remains a source-traceability gap and must be clarified before implementing affected cancellation/error behavior. Phase B contract design is now drafted in `MODULAR_CONFIGURATION_CONTRACTS.md`. Technical design choices remain: select the first payment API/service and integration mode; define retry/backoff and webhook timeout defaults; choose any future coin/bill device; specify the self-hosted cloud API/security/retention; and detail flexible frame-layout schema/renderer constraints. These technical choices are handled in the relevant Phase B or later work; they do not reopen the approved operational rules.
 
 ## 10. Historical handoff consolidation
 
@@ -246,9 +248,9 @@ The following decisions/evidence from prior handoffs are summarized above and re
 
 Older root-level dated handoff snapshots are not the source of truth after this consolidation. Use this file as the continuation entry point and follow links to the durable technical records above.
 
-## 11. Continuation checkpoint — 2026-12-10
+## 11. Continuation checkpoint â€” 2026-12-10
 
-- Product owner said to continue after the Phase A audit draft. Treat the Phase A audit as accepted to proceed with planning; the exact wording gap for rules 62–68 remains unresolved and is not waived.
+- Product owner said to continue after the Phase A audit draft. Treat the Phase A audit as accepted to proceed with planning; the exact wording gap for rules 62â€“68 remains unresolved and is not waived.
 - Created `docs/knowledge-base/MODULAR_CONFIGURATION_CONTRACTS.md` (242 lines): proposed StoreConfig v3 shape, module enable/lock semantics, Payment/Photo Session/Editing/Save-Export contracts, fail-closed validation, v1/v2 migration, session snapshot/manifest evolution, package ownership, implementation order and exit gate.
 - Updated `MODULAR_OPERATION_PLAN.md` to link Phase B contract design and clarify that schema/runtime implementation has not started.
 - Updated `docs/knowledge-base/README.md` to index the new Phase B document.
@@ -257,9 +259,9 @@ Older root-level dated handoff snapshots are not the source of truth after this 
 - Rechecked Git state: branch `feat/enhance-ui`, HEAD remains `223f53a3f1bc4912a9aa656275edf8ba02689f94`; 27 deleted historical handoffs, 19 modified paths and 4 untracked files; nothing staged. The new untracked file is `docs/knowledge-base/MODULAR_CONFIGURATION_CONTRACTS.md`.
 - No commit, push, merge, reset, checkout or stash operation was performed. Preserve all user UI changes and historical handoff deletions.
 
-**Next action:** product-owner review of `MODULAR_CONFIGURATION_CONTRACTS.md`. After agreement, implement schema-v3 config types and migration/validation tests as the first code change. Do not implement cancellation/error behavior that depends on rules 62–68 until the source wording is restored or explicitly clarified.
+**Next action:** product-owner review of `MODULAR_CONFIGURATION_CONTRACTS.md`. After agreement, implement schema-v3 config types and migration/validation tests as the first code change. Do not implement cancellation/error behavior that depends on rules 62â€“68 until the source wording is restored or explicitly clarified.
 
-## 12. Continuation checkpoint — 2026-12-10 (StoreConfig v3 audit)
+## 12. Continuation checkpoint â€” 2026-12-10 (StoreConfig v3 audit)
 
 - Corrected the prior checkpoint: StoreConfig schema v3 was already present in the current working tree; the earlier statement that schema/runtime implementation had not started was inaccurate.
 - Audited `internal/booth/config/config.go`, config tests, printer tests, `examples/store-config-v3.json`, `STORE_CONFIG.md`, Phase B contract and plan.
@@ -267,13 +269,13 @@ Older root-level dated handoff snapshots are not the source of truth after this 
 - Config implementation already includes v3 types/defaults/validation, strict JSON handling, legacy v1/v2 in-memory migration, v2 printer preservation and v3 sample. Documented this in section 10 of `MODULAR_CONFIGURATION_CONTRACTS.md`; updated Phase B status in `MODULAR_OPERATION_PLAN.md`.
 - Verification on ShinPc: `go test -count=1 ./internal/booth/config` PASS; `go test -count=1 ./...` PASS; Wails `go test -count=1 -tags webkit2_41 ./...` PASS; frontend `npm run build` PASS; `git diff --check` PASS. Git only emitted LF/CRLF conversion warnings.
 - Remaining Phase B gaps: pure effective-capability/profile-readiness resolver; proof that module locked semantics are enforced at customer command boundaries; readiness requiring a resolvable installed default frame; product-defined upper bound for session duration; immutable modular session snapshot and backward-compatible manifest recovery. Cloud, paid verification and video remain unavailable; physical printer acceptance remains pending.
-- Rules 62–68 exact source wording remains unresolved. Do not implement behavior depending on them.
+- Rules 62â€“68 exact source wording remains unresolved. Do not implement behavior depending on them.
 - Current branch `feat/enhance-ui`; HEAD unchanged at `223f53a3f1bc4912a9aa656275edf8ba02689f94`. Latest status: 27 deleted historical handoffs, 30 modified paths, 5 untracked files, 0 staged. Additional modified paths reflect existing worktree/config code already present during this audit; do not revert them.
 - No commit, push, merge, reset, checkout or stash operation was performed.
 
 **Next step:** continue Phase B with a pure capability/profile-readiness resolver, but first confirm the policy for maximum session duration and for legacy profiles whose frame package cannot be resolved. Do not invent either policy.
 
-## 13. Continuation checkpoint — 2026-12-10 (profile readiness resolver)
+## 13. Continuation checkpoint â€” 2026-12-10 (profile readiness resolver)
 
 - Added `internal/booth/workflow/profile.go` and `profile_test.go`.
 - Added typed `StoreConfig.SessionDuration()` accessor; it returns a positive `time.Duration` and does not invent a product maximum. A product-level maximum remains open before timed-session runtime rollout.
@@ -288,9 +290,9 @@ Older root-level dated handoff snapshots are not the source of truth after this 
 - No session-manifest schema or Wails customer flow was changed. No commit, push, merge, reset, checkout or stash operation was performed.
 - Branch remains `feat/enhance-ui`; HEAD remains `223f53a3f1bc4912a9aa656275edf8ba02689f94`. Preserve all pre-existing UI and user worktree changes.
 
-**Next step:** integrate runtime capability observation and call `ResolveProfile` before any guest-session side effects. Then persist an immutable resolved-profile snapshot in a backward-compatible manifest version. Do not begin timed-session engine changes until readiness is enforced and the session-duration product maximum is decided. Exact cancellation/error rules 62–68 remain unresolved and must not be inferred.
+**Next step:** integrate runtime capability observation and call `ResolveProfile` before any guest-session side effects. Then persist an immutable resolved-profile snapshot in a backward-compatible manifest version. Do not begin timed-session engine changes until readiness is enforced and the session-duration product maximum is decided. Exact cancellation/error rules 62â€“68 remain unresolved and must not be inferred.
 
-## 14. Continuation checkpoint — 2026-12-10 (desktop runtime preflight)
+## 14. Continuation checkpoint â€” 2026-12-10 (desktop runtime preflight)
 
 - Added `apps/desktop-player/profile_readiness.go` and `profile_readiness_test.go`.
 - New customer/demo session startup now reserves the settings/package mutation gate, snapshots the current config + resolved paths, and runs `resolveStationProfile` before session ID/token allocation, session workspace creation, payment gate execution or capture.
@@ -305,9 +307,9 @@ Older root-level dated handoff snapshots are not the source of truth after this 
 - No frontend build run (no frontend source changes in this slice). No commit/push/merge/reset/checkout/stash.
 - Branch `feat/enhance-ui`, HEAD `223f53a3f1bc4912a9aa656275edf8ba02689f94`; 27 deleted historical handoffs, 31 modified paths, 9 untracked files, 0 staged. Preserve all existing changes and deletions.
 
-**Next step:** design and implement the backward-compatible immutable modular profile/session snapshot in the durable session manifest, with migration/recovery tests. Before doing so, confirm the intended behavior when an allowlisted non-default frame has a slot count different from the default/quota. Session-duration maximum and rules 62–68 source wording also remain unresolved.
+**Next step:** design and implement the backward-compatible immutable modular profile/session snapshot in the durable session manifest, with migration/recovery tests. Before doing so, confirm the intended behavior when an allowlisted non-default frame has a slot count different from the default/quota. Session-duration maximum and rules 62â€“68 source wording also remain unresolved.
 
-## 15. Owner decision — secondary frame slot count (2026-12-10)
+## 15. Owner decision â€” secondary frame slot count (2026-12-10)
 
 - Owner confirmed: secondary frame packages may have a different slot count from the default frame.
 - Default frame must still match configured still-photo quota.
@@ -316,13 +318,13 @@ Older root-level dated handoff snapshots are not the source of truth after this 
 - Validation: workflow package tests PASS; root `go test -count=1 ./...` PASS.
 - No session manifest schema or runtime rendering behavior changed in this policy clarification.
 
-## 16. Immutable modular session profile snapshot — 2026-12-10
+## 16. Immutable modular session profile snapshot â€” 2026-12-10
 
 - Added `internal/booth/session/profile_snapshot.go`: typed, validated, non-secret modular profile snapshot.
-- Session manifest version 4 is introduced for new desktop sessions carrying `profile_snapshot`. Version 1–3 remain readable; non-modular legacy workflows still create v3. Existing durable printer attempt/resolution operations accept v3 and v4.
+- Session manifest version 4 is introduced for new desktop sessions carrying `profile_snapshot`. Version 1â€“3 remain readable; non-modular legacy workflows still create v3. Existing durable printer attempt/resolution operations accept v3 and v4.
 - Snapshot records module enable/lock policies; photo session duration/quota/countdown/interval/triggers/video flag; camera configuration/capabilities; legacy frame digest or managed frame allowlist ID/version/path/hash/slot counts; editing filter policy; payment mode/verifier references; save/export policies, printer settings and local storage roots.
 - New desktop start builds snapshot from the runtime-observed readiness result, attaches it to workflow config, and includes it in the run-config fingerprint and manifest.
-- Resume uses the saved v4 profile snapshot to restore camera/module/export settings, and recovery fingerprint evaluation uses the saved snapshot instead of current mutable station settings. v1–v3 behavior remains backward compatible.
+- Resume uses the saved v4 profile snapshot to restore camera/module/export settings, and recovery fingerprint evaluation uses the saved snapshot instead of current mutable station settings. v1â€“v3 behavior remains backward compatible.
 - Default frame digest is cross-checked against the immutable `frame.json` snapshot digest and its slot count must equal still-photo quota. Secondary allowlisted frames may have different slot counts; metadata preserves each count.
 - Tests added for profile snapshot validation/round-trip, missing/invalid snapshot rejection, legacy/managed frame digest capture, secondary-frame differing slots and v4 manifest creation.
 - Validation on ShinPc: root `go test -count=1 ./...` PASS; desktop-player `go test -count=1 -tags webkit2_41 ./...` PASS; focused session/workflow/output tests PASS; `git diff --check` PASS (line-ending warnings only).
@@ -332,18 +334,18 @@ Older root-level dated handoff snapshots are not the source of truth after this 
 
 - Snapshot time values use nanoseconds (not milliseconds) so recovery preserves sub-millisecond precision. Session duration validation does not invent a five-minute/product maximum; the product maximum remains an open policy decision.
 
-## 17. Verification refinement and final checkpoint — 2026-12-10
+## 17. Verification refinement and final checkpoint â€” 2026-12-10
 
 - Changed modular profile time fields from milliseconds to nanoseconds so the saved profile and recovery path preserve the exact Go `time.Duration`, including sub-millisecond values.
 - Corrected profile validation to require a positive session duration without imposing a 5-minute maximum. The product maximum remains explicitly undecided, consistent with `StoreConfig.SessionDuration()`.
 - Added regression coverage that a 30-minute session duration remains valid pending product-level maximum policy.
 - Added version-4 durable printer-attempt coverage and desktop runtime-config restoration coverage.
-- Rechecked production manifest version gates: v4 is accepted by frame snapshot reads, manifest validation, printer attempt/resolution state and orphaned printer-lock reconciliation; v1–v3 compatibility remains.
+- Rechecked production manifest version gates: v4 is accepted by frame snapshot reads, manifest validation, printer attempt/resolution state and orphaned printer-lock reconciliation; v1â€“v3 compatibility remains.
 - Final ShinPc verification: root `go test -count=1 ./...` PASS; desktop-player `go test -count=1 -tags webkit2_41 ./...` PASS; `git diff --check` PASS. Only LF/CRLF working-copy warnings.
 - Final Git state: branch `feat/enhance-ui`, HEAD `223f53a3f1bc4912a9aa656275edf8ba02689f94`; 27 deleted historical handoffs, 39 modified paths, 12 untracked files, 0 staged. All pre-existing UI/config edits and deleted historical handoffs remain untouched. No commit/push/merge/reset/checkout/stash.
 - Next implementation slice: copy every allowlisted secondary frame definition into immutable per-session assets and verify those snapshots during recovery; then persist selected frame/edit recipe. Do not enable secondary-frame UI before this asset-retention step. Timed Photo Session engine remains after profile snapshot/recovery is complete and the product duration maximum is explicitly decided.
 
-## 18. Immutable allowlisted frame package assets — 2026-12-11
+## 18. Immutable allowlisted frame package assets â€” 2026-12-11
 
 - Added `internal/booth/session/frame_package_snapshot.go`: bounded (1 MiB per file, 16 MiB total), no-symlink source reads; source SHA-256 must match profile preflight; create-new atomic immutable copies; strict recovery verification of every declared file and rejection of undeclared package asset files.
 - Managed profile metadata now includes deterministic `asset_file` values (`frame-package-000.json`, etc.) for each allowlisted package. Original package ID/version/source path remain informational metadata; recovery integrity uses the session-owned copy and digest.
@@ -355,7 +357,7 @@ Older root-level dated handoff snapshots are not the source of truth after this 
 - Important boundary: customer frame selection/render-by-selected-package is NOT enabled yet; runner still renders default `frame.json`. Next slice should persist selected frame/edit recipe and route renderer to the corresponding immutable package asset before enabling selection UI.
 - No commit/push/merge/reset/checkout/stash. Preserve all prior worktree changes and deleted historical handoffs.
 
-## 19. Frame asset snapshot verification and checkpoint — 2026-12-11
+## 19. Frame asset snapshot verification and checkpoint â€” 2026-12-11
 
 - Finalized deterministic asset naming as `frame-package-000.json` through `frame-package-063.json`; profile validation requires the exact filename for each allowlisted package index.
 - Session recovery directory entry bound increased from 5 to 69 to account for the manifest, captures directory, default frame snapshot, rendered image, print lock and up to 64 flat package definition assets. The bound remains explicit.
@@ -366,7 +368,7 @@ Older root-level dated handoff snapshots are not the source of truth after this 
 - Next step: persist the customer's selected frame and editing recipe against the session-owned `frame-package-*.json` assets, and update the renderer/recovery path to render from that selected immutable asset. Only after that should customer frame selection be exposed. Timed Photo Session engine remains subsequent.
 
 
-## 20. Selected edit recipe and recovery rendering — 2026-12-11
+## 20. Selected edit recipe and recovery rendering â€” 2026-12-11
 
 - Added `internal/booth/session/edit_recipe.go` with version-1 `EditRecipe` persisted as an optional field in the existing manifest v4. Existing v4 manifests without `edit_recipe` and manifest v1-v3 compatibility remain valid.
 - The frozen recipe records ordered canonical capture IDs, the exact selected frame identity (package ID/version/session-owned asset filename/SHA-256/slot count), confirmation time and recipe digest. Exactly one selected capture maps to each frame slot, and IDs must be unique and refer to committed captures.
@@ -384,7 +386,7 @@ Older root-level dated handoff snapshots are not the source of truth after this 
 
 
 
-## 21. Non-mutating Editing Preview API — 2026-12-11
+## 21. Non-mutating Editing Preview API â€” 2026-12-11
 
 - Added `internal/booth/workflow/editing_preview.go` with `workflow.PreviewSessionEdit`. It validates the v4 manifest/session directory, verifies all immutable managed frame assets, validates candidate recipe against a private in-memory manifest copy, validates selected committed JPEG captures and exact frame slot mapping, then renders to a unique restrictive-permission OS temp directory.
 - Preview returns JPEG bytes, recipe digest and output dimensions. It does not persist/replace manifest or `rendered.jpg`, create session artifacts, invoke local/cloud/printer output, or modify original captures. Temporary preview workspace is removed on return; output is capped at 32 MiB.
@@ -397,10 +399,10 @@ Older root-level dated handoff snapshots are not the source of truth after this 
 - Final Git state: branch `feat/enhance-ui`, HEAD `223f53a3f1bc4912a9aa656275edf8ba02689f94`; 27 deleted historical handoffs, 36 modified tracked paths, 21 untracked files and 0 staged. No commit, push, merge, reset, checkout or stash. Preserve all existing user worktree changes and deleted historical handoffs.
 - Updated `MODULAR_OPERATION_PLAN.md` and `MODULAR_CONFIGURATION_CONTRACTS.md` with the API implementation boundary and next workflow requirement.
 
-**Next step:** introduce an explicit post-capture Editing state/confirmation boundary in the Go workflow. Do not open gallery UI yet. The current Runner auto-freezes/renders/dispatches too early for customer preview/selection; decouple capture completion from recipe confirmation and final render/output, while preserving recovery, immutable recipe guarantees, old manifest compatibility, and independent output semantics. Session-duration maximum and exact cancellation/error rules 62–68 remain unresolved; do not infer them.
+**Next step:** introduce an explicit post-capture Editing state/confirmation boundary in the Go workflow. Do not open gallery UI yet. The current Runner auto-freezes/renders/dispatches too early for customer preview/selection; decouple capture completion from recipe confirmation and final render/output, while preserving recovery, immutable recipe guarantees, old manifest compatibility, and independent output semantics. Session-duration maximum and exact cancellation/error rules 62â€“68 remain unresolved; do not infer them.
 
 
-## 22. Editing state and confirmation boundary — 2026-12-11
+## 22. Editing state and confirmation boundary â€” 2026-12-11
 
 ### Implemented
 
@@ -435,7 +437,7 @@ Older root-level dated handoff snapshots are not the source of truth after this 
 - Customer gallery/selection/editor UI is still pending. Wire the existing capture previews, PreviewPhotoSessionEdit, ConfirmPhotoSessionEdit and recovery action into a production customer/editor UX before calling end-to-end customer editing complete.
 - The operator recovery API is generated in Wails but is not yet surfaced in the recovery UI.
 - Dynamic filters and transparent decorative overlays remain unimplemented; non-empty filter selection continues to fail closed.
-- Timed Photo Session execution and exact source wording for cancellation/error rules 62–68 remain pending. Do not infer the duration maximum or cancellation policy.
+- Timed Photo Session execution and exact source wording for cancellation/error rules 62â€“68 remain pending. Do not infer the duration maximum or cancellation policy.
 
 ### Git state / preservation
 
@@ -445,7 +447,7 @@ Older root-level dated handoff snapshots are not the source of truth after this 
 - No commit, push, merge, reset, checkout or stash was performed. Preserve the existing worktree changes and historical handoff deletions.
 
 
-## 23. Customer Gallery & Editor UI — 2026-12-11
+## 23. Customer Gallery & Editor UI â€” 2026-12-11
 
 ### Implemented
 
@@ -488,7 +490,7 @@ Older root-level dated handoff snapshots are not the source of truth after this 
 - Run a manual Windows kiosk walkthrough with a demo session: select photos, switch between frames with different slot counts, preview, confirm, verify final image and local output, then test interrupted editing recovery from Operator Mode.
 - Add a dedicated test/profile fixture with a real secondary frame package of a different slot count through the full Wails customer UI path; workflow-level slot-count behavior is already covered.
 - Dynamic filters and transparent overlays remain unimplemented. Continue to hide/disable filters rather than implying they work.
-- Timed Photo Session execution and exact source wording for cancellation/error rules 62–68 remain pending. Do not infer the duration maximum or cancellation policy.
+- Timed Photo Session execution and exact source wording for cancellation/error rules 62â€“68 remain pending. Do not infer the duration maximum or cancellation policy.
 - Physical printer acceptance remains pending.
 
 ### Git state / preservation
@@ -499,7 +501,7 @@ Older root-level dated handoff snapshots are not the source of truth after this 
 - No commit, push, merge, reset, checkout or stash was performed. Preserve all pre-existing worktree changes and historical handoff deletions.
 
 
-## 24. Editing acceptance: Wails integration + Windows UI Automation — 2026-12-11
+## 24. Editing acceptance: Wails integration + Windows UI Automation â€” 2026-12-11
 
 ### Wails integration test added
 
@@ -556,7 +558,7 @@ Older root-level dated handoff snapshots are not the source of truth after this 
 - No commit, push, merge, reset, checkout or stash was performed. Preserve all existing changes and deleted historical handoffs.
 
 
-## 25. Timed Photo Session — Phase C first domain slice — 2026-12-12
+## 25. Timed Photo Session â€” Phase C first domain slice â€” 2026-12-12
 
 ### Implemented
 
@@ -649,7 +651,7 @@ Older root-level dated handoff snapshots are not the source of truth after this 
 - No commit, push, merge, reset, checkout or stash performed.
 
 
-## 28. Wails timed-session customer integration — 2026-12-12
+## 28. Wails timed-session customer integration â€” 2026-12-12
 
 ### Implemented in this continuation
 
@@ -678,7 +680,7 @@ Older root-level dated handoff snapshots are not the source of truth after this 
 - No commit, push, merge, reset, checkout or stash performed. Existing uncommitted changes and deleted historical handoffs are preserved.
 
 
-## 29. Timed capture countdown and interval — 2026-12-12
+## 29. Timed capture countdown and interval â€” 2026-12-12
 
 ### Implemented
 
@@ -980,7 +982,7 @@ The product owner approved first-release support for **touch/mouse only**. Physi
 - No commit/push/reset/checkout/stash/clean performed. Preserve all existing worktree changes and deleted historical handoffs.
 
 
-## 41. Phase C first-release acceptance complete — 2026-12-13
+## 41. Phase C first-release acceptance complete â€” 2026-12-13
 
 ### Product-owner scope
 
@@ -1000,14 +1002,14 @@ Mouse was exercised end-to-end through native Win32 mouse input in Wails UI; the
 
 ### Final validation
 
-- go test -count=1 ./... — PASS
-- go vet ./... — PASS
-- apps/desktop-player: go test -count=1 -tags webkit2_41 ./... — PASS
-- apps/desktop-player: go vet -tags webkit2_41 ./... — PASS
-- wails build -nopackage -o PhotoBooth.exe — PASS
-- git diff --check — PASS (only LF/CRLF normalization warnings)
-- vendor module: go test -count=1 ./camera/v1 ./windows/mf — PASS
-- B525 provider hardware smoke repeated three times — PASS
+- go test -count=1 ./... â€” PASS
+- go vet ./... â€” PASS
+- apps/desktop-player: go test -count=1 -tags webkit2_41 ./... â€” PASS
+- apps/desktop-player: go vet -tags webkit2_41 ./... â€” PASS
+- wails build -nopackage -o PhotoBooth.exe â€” PASS
+- git diff --check â€” PASS (only LF/CRLF normalization warnings)
+- vendor module: go test -count=1 ./camera/v1 ./windows/mf â€” PASS
+- B525 provider hardware smoke repeated three times â€” PASS
 
 **Phase C is closed for the approved first-release scope.** Next plan area: Phase D frame-package overlay/session rendering integration. Filter semantics remain unspecified (per-photo vs shared/composition) and must not be guessed.
 
@@ -1618,3 +1620,332 @@ Finish manual F2 acceptance on the running Wails kiosk and real removable media.
 
 ### Commit boundary
 This checkpoint records the current complete worktree, including application code, tests, docs/ADRs, Cloud Identity foundation, generated Wails bindings, and removal of superseded dated handoff files. It is committed on feat/enhance-ui; the commit has not been pushed.
+## F2 manual happy-path acceptance and F3 LAN backend foundation - 2026-12-16
+
+### F2 product-owner test update
+
+The product owner manually tested Export from Operator Mode on the Windows kiosk and confirmed that the exported image file is produced normally and opens as an image. The primary Operator Export happy path is accepted on this environment. This does not claim removable-media or Ubuntu FAT/exFAT runtime acceptance; native-dialog cancellation, collision and unplug/failure cases remain separate pre-release edge checks.
+
+Customer Mode continues to intentionally omit standalone Export and arbitrary filesystem destination selection. Guest phone delivery is the F3 LAN scope.
+
+### F3 backend foundation present in the current worktree
+
+The previously untracked `internal/booth/delivery` package now contains:
+- `GrantStore`: random 256-bit bearer tokens, SHA-256 token digests at rest, one finalized JPEG per session/artifact grant, bounded expiry (15-minute default, 24-hour hard maximum), persistent revocation and a three-download limit.
+- Artifact validation: non-empty regular JPEG, SHA-256 and byte-size snapshot; bearer token and artifact path are not written to the grant record.
+- Guest HTTP handler: only `GET /d/{token}`, no query parameters or directory/session discovery, generic 404 for unknown/expired/revoked/mutated grants and clients outside the configured trusted subnet, no-store/security headers, exact JPEG attachment streaming, four concurrent-download slots and per-client request limiting.
+- LAN listener/service: requires an explicit private unicast bind address, explicit private client subnet containing that address, and a non-privileged configured port. It does not fall back to wildcard/loopback/another interface.
+- Delivery dispatcher still accepts only `local`. This LAN package is not wired into the Wails app, station settings, QR UI or OS firewall yet. No LAN listener is enabled and no customer QR is emitted. Local Save remains the only active delivery mode.
+
+### F3 backend test/validation evidence on ShinPc
+
+- `go test -count=1 ./internal/booth/delivery`: PASS after adding trusted-subnet, fail-closed, download-quota and restart-persistent-revocation tests.
+- `go vet ./internal/booth/delivery`: PASS.
+- Root `go test -count=1 ./...`: PASS.
+- Root `go vet ./...`: PASS.
+- Desktop Wails `go test -count=1 -tags webkit2_41 ./...`: PASS.
+- Desktop Wails `go vet -tags webkit2_41 ./...`: PASS.
+- Frontend `npm run build`: PASS.
+- Windows desktop `go build -tags webkit2_41`: PASS.
+- Linux/amd64 delivery-package test cross-compilation: PASS (compile only; not Linux runtime acceptance).
+- `go test -race` was not available because CGO is disabled in the current Windows Go environment; no race-detector result is claimed.
+
+A test exposed that an out-of-subnet guest initially received 429. The handler was corrected to return a generic 404 before applying rate limits; an unconfigured handler now fails closed. Tests explicitly configure the trusted test subnet.
+
+### F3 next implementation gates
+
+1. Resolve first-release hosting topology. Station-hosted LAN service is the current implementation candidate, but it must prove bounded resource use and no impact on capture/kiosk operation; otherwise use a separate store-controlled LAN node.
+2. Implement operator-only physical-interface/address discovery and explicit trusted client subnet selection. Keep this separate from the paused SMB administration feature.
+3. Add explicit HTTP trusted-LAN risk acknowledgement and platform firewall integration scoped only to the selected interface/subnet. No wildcard/public/WAN exposure.
+4. Integrate listener lifecycle with Wails startup/shutdown and safe operator enable/disable; disabled by default. Keep `media_delivery.mode=local` until the complete gate is accepted.
+5. Resolve operator controls for expiry/download quota; current 15-minute / three-download values are conservative implementation defaults, not yet configurable UI.
+6. Resolve finalized-session artifact identity/path only through trusted app code; issue grants strictly after Local Save success. Add customer result QR/link UI only after listener, firewall and grant readiness are proven.
+7. Test Android/iOS download, subnet denial, revoke/expiry/restart, client disconnect, concurrent transfers during capture, LAN outage and local-save independence on Windows and Ubuntu 24.04.
+
+F3 is IN PROGRESS at backend-foundation level only. Do not claim guest LAN delivery is available. Cloud remains paused and is not a prerequisite. Physical printer and remaining F2 removable-media edge checks remain separate pre-release items.
+
+### Worktree safety
+
+- Existing `internal/booth/delivery/*.go` files were untracked at the start of this work and have been preserved; focused handler/test hardening was applied in place.
+- No reset, checkout, stash, clean, stage, commit or push was performed.
+
+## 64. F3 station topology and operator interface discovery — 2026-12-17
+
+### F2 acceptance update
+- Product owner manually tested Operator Mode Export on the Windows kiosk and confirmed the exported image file is produced and opens normally.
+- This accepts the primary Operator Export happy path on this environment.
+- Native-dialog cancellation, existing-target collision, Windows removable-media behavior, Ubuntu 24.04 FAT/exFAT runtime behavior and unplug/failure remain separate edge/release checks. Do not claim those have passed.
+
+### F3 topology decision
+- First release uses a station-hosted LAN listener on the booth computer; a separate store-controlled LAN node is deferred to keep the free/local-first deployment self-contained.
+- This decision is conditional on bounded-resource and kiosk-soak evidence proving that guest downloads do not disrupt camera preview, capture, Local Save or printing.
+- LAN remains disabled by default. `media_delivery.mode` remains `local`. No listener, firewall rule or Customer QR is active.
+- Listener must bind only to one explicitly selected private IPv4 address. The operator must confirm the intended trusted guest subnet and acknowledge that HTTP bearer links/images can be intercepted by other participants on that LAN. Firewall exposure must be narrow and fail closed.
+
+### Implemented in this worktree
+- Added `internal/booth/delivery/interfaces.go`: read-only discovery of active, non-loopback private IPv4 interface candidates with derived CIDR.
+- Added deterministic tests for private IPv4 filtering, subnet derivation, and exclusion of loopback/down/public/link-local addresses.
+- Added Operator-only Wails `ListLANInterfaces`; a running host without authenticated Operator Mode is denied.
+- Discovery does not bind a port, persist settings, change firewall policy or enable delivery.
+- Limitation: generic Go interface enumeration may include virtual adapters. The upcoming Operator UI must make the interface choice explicit and must not label every candidate as guaranteed physical hardware.
+
+### Validation on ShinPc
+- `go test -count=1 ./internal/booth/delivery`: PASS.
+- `go vet ./internal/booth/delivery`: PASS.
+- Desktop targeted `TestListLANInterfacesRequiresOperator` with `-tags webkit2_41`: PASS.
+- Desktop `go vet -tags webkit2_41 .`: PASS.
+- Full root/desktop tests, frontend production build and Windows production build have not yet been rerun after this interface-discovery slice.
+
+### Next implementation step
+Build the Operator-only interface/subnet selection and explicit HTTP risk-acknowledgement UI, persist the chosen interface/address and trusted client CIDR, then implement narrowly scoped Windows/Linux firewall lifecycle and Wails listener start/stop. Keep the dispatcher local-only and do not create guest grants/QR until the service and firewall are proven ready.
+
+### Repository safety
+- Worktree contains earlier F3 backend foundation plus documentation changes and the new interface-discovery files.
+- No stage, commit, push, reset, checkout, stash or clean performed.
+
+## 65. F3 Operator LAN network configuration — 2026-12-17
+
+### Implemented
+- Added Operator Settings panel for LAN delivery network selection.
+- Lists active private IPv4 candidates; operator chooses interface/address and explicitly acknowledges HTTP bearer-link exposure on the trusted LAN.
+- Added Wails APIs `GetLANDeliverySelection` and `SaveLANDeliverySelection`; all three LAN configuration APIs require Operator Mode.
+- Persists selected interface index/name, booth IPv4, derived trusted client subnet and HTTP risk acknowledgement in station config.
+- Save re-discovers current interfaces and checks the complete selection against an active candidate; config validation independently checks private IPv4, CIDR containment and acknowledgement.
+- Save is blocked while capture, output retry, retention cleanup or another settings save is active.
+- The UI explicitly says this does not enable LAN delivery.
+
+### Safety boundary
+- `media_delivery.mode` remains `local`.
+- No listener is started, no socket is bound, no firewall rule is changed, no grants are minted and no Customer QR/link is shown.
+- Generic discovery can include virtual adapters; the operator must choose the actual customer-facing network.
+- HTTP is trusted-LAN-only; other participants on the same LAN may observe bearer links and image traffic.
+- Manual kiosk test of the new panel and persistence across restart are pending.
+
+### Validation
+- Root full test suite passed before the final extra targeted test additions.
+- Full desktop Wails test suite passed.
+- Targeted config/delivery tests passed after adding valid/invalid LAN selection validation.
+- Targeted desktop authorization test passed for List/Get/Save LAN APIs.
+- Desktop vet passed.
+- Frontend `npm run build` passed.
+- Windows desktop build passed.
+- `git diff --check` passed during the full validation run before final test-only additions; rerun at handoff.
+
+### Next
+1. Manually test panel in Operator Mode: refresh candidates, choose the intended customer LAN interface, acknowledge HTTP risk, save, restart app, confirm selection persists.
+2. Verify Customer Mode has no LAN controls or arbitrary session browsing.
+3. Implement Windows/Linux firewall lifecycle scoped to the selected address/subnet, with rollback/disable behavior.
+4. Implement station-hosted listener start/stop bound only to selected private IPv4 and only after firewall success.
+5. Only then connect session-scoped grants and Customer QR.
+
+### Repository
+- Branch remains `feat/enhance-ui`.
+- Changes are not committed or pushed.
+- No reset, checkout, stash or clean performed.
+
+### Final verification note for section 65
+- Added config round-trip test proving the selected interface/address/subnet/risk acknowledgement persist locally while `media_delivery.mode` remains `local`; targeted `go test -count=1 ./internal/booth/config` passed after this addition.
+- Full root and desktop suites, both vet passes, Vite production build, Windows Wails build and diff check all passed in the preceding full validation run. The only subsequent source change was this additional config test.
+
+## 66. F3 network review and listener lifecycle foundation — 2026-12-17
+
+- Rechecked branch `feat/enhance-ui` at `befdfff`, matching the local tracking ref `origin/feat/enhance-ui`. The pre-existing F3 implementation remains in the worktree. Consolidated its topology and settings addenda into the tracked [ADR 0039](docs/adr/0039-lan-session-media-delivery-contract.md).
+- Operator Settings now require explicit network selection and reset HTTP acknowledgement when the operator switches networks or discovery no longer matches the saved interface identity, address and subnet. The Wails binding tests verify stale-selection rejection, role enforcement and reload of the local-only policy in a fresh app instance.
+- The backend listener requires a scoped firewall adapter. Tests verify firewall-before-bind ordering, rollback on bind failure, retry after failed cleanup and socket closure before rule removal. Windows rule generation rejects wildcard aliases and blocks edge traversal. Discovery, station config, firewall and HTTP now all reject CIDRs that include public addresses, even when the booth address is private.
+- Root and desktop test suites passed with normal Windows filesystem access after the sandbox denied hard-link creation. Root and desktop vet, Vite build, Windows desktop build and the Linux/amd64 core cross-build passed. The native Windows Customer Mode smoke passed fullscreen startup, Esc/F11 blocking, restart and LAN controls visibility checks. The smoke used a disposable profile with camera preview disabled.
+- Native Windows UI Automation also passed the Operator LAN flow with a disposable profile: sign in, refresh discovered networks, select private IPv4, verify Save is disabled before acknowledgement, acknowledge and save, then sign in after a real process restart and verify the same address and acknowledgement reload. The persisted mode was `local`, and the profile was removed after the test.
+- Release gates still open include effective Windows and Ubuntu firewall scope and rule ownership/cleanup, explicit Wails enable/disable and shutdown, finalized-session artifact resolution, Customer QR, Android/iOS downloads and kiosk soak under concurrent transfers. Delivery remains `local`. No host firewall rules were changed in this continuation.
+
+## 67. F3 live firewall scope/cleanup and Wails listener controls — 2026-12-17
+
+- Replaced fixed-name and scope-only cleanup with per-listener rule ownership. Windows verifies active inbound profile, interface alias, local address, remote subnet, TCP port and executable. Ubuntu verifies the active default-deny UFW chains and installs a transient exact-match IPv4 rule with a unique comment.
+- The live two-rule scope/cleanup smoke passed on native Windows Defender Firewall via UAC and on Ubuntu 24.04 UFW 0.36.2/iptables 1.8.10 in an isolated WSL2 network namespace. Removing one rule twice preserved the other, and test cleanup removed both. The scope/cleanup smoke did not open a socket.
+- After both smoke tests passed, Wails gained Operator-only start/stop on TCP 8765, fresh validation of the saved network, and cleanup on normal exit and shutdown. Activation is process-local and requires OS permission for firewall changes. New launches remain local-only. There is no guest grant or QR path in this slice.
+- The live Windows Wails binding smoke passed with an elevated test process and a disposable profile. After Start, the selected IPv4 socket returned HTTP 404 for an unserved route. After Stop, the socket refused a connection and the set of PhotoBooth firewall rules matched baseline. A separate native Windows kiosk UI smoke confirmed the new controls were hidden from Customer Mode.
+- Remaining F3 work includes a production privilege/cleanup path for an unelevated kiosk, forced-exit residual-rule recovery, native Ubuntu kiosk and separate-client acceptance, finalized-session resolution and Customer QR. See [ADR 0039](docs/adr/0039-lan-session-media-delivery-contract.md).
+
+## 68. F3 customer QR for finalized Local Save — 2026-12-17
+
+- Customer Result requests a QR using only the current session capability. Go checks that Local Save finished, resolves the exact `photo.jpg` confirmed by the session's finalized manifest, validates the JPEG before issuing a grant, and rechecks the artifact digest and scope on download. Existing F3 defaults are 15 minutes and up to three downloads.
+- QR generation is local via the pinned MIT Go encoder. Windows and Linux license inventories include its original notice. QR rendering drops stale responses when the kiosk changes sessions or views and hides expired codes.
+- Persisted policy and launch defaults remain local-only. The listener must be explicitly started in Operator Mode. A failed LAN grant leaves the Local Save result intact.
+- Root and Wails test suites and vet passed, along with Vite, Windows desktop and Linux core builds. Delivery tests verified distinct JPEG bytes for two grants and denial at expiry. The Wails test verified current-session authorization, no QR in local-only mode or before Local Save, valid QR PNG and refusal when a manifest points to another session. The frontend state test verified stale-result suppression and QR dismissal/expiry. Windows and Linux dependency license closure checks passed.
+- Android/iOS phone scans, native Ubuntu kiosk and separate-client network acceptance remain open, alongside production privilege/forced-exit cleanup and concurrent-download soak. See [ADR 0039](docs/adr/0039-lan-session-media-delivery-contract.md).
+
+## 69. F3 QR, quota and expiry acceptance checks — 2026-12-17
+
+- Decoded a QR PNG produced by the Wails guest binding with an independent offline scanner and matched the exact expected URL digest.
+- Real HTTP over a loopback test socket returned the two distinct finalized JPEGs to their respective grants. The fourth download and an expired grant returned generic HTTP 404. The harness simulated the trusted client address and clock. The two-session opt-in Windows LAN smoke was expanded to test real socket downloads, a short-lived grant, attachment headers, and local-only after reloading the profile.
+- The native Windows kiosk launch/restart smoke and focused Go/Wails tests passed. The initial elevated automated smoke was canceled at UAC before it touched the firewall. A subsequent iPhone acceptance smoke ran on the booth's private Wi-Fi with temporary synthetic JPEGs and a process-scoped listener.
+- The user confirmed that iPhone Camera and Safari downloaded the correct red JPEG three times, refused the fourth attempt, downloaded the distinct blue JPEG, and refused a test grant whose 15-minute expiry was already past. The grant store recorded red=3, blue=1 and expired=0. The iPhone model and iOS version were not recorded. After the smoke, TCP 8765 was closed and Windows firewall rules matched the pre-test baseline.
+- Android Camera/Chrome acceptance is deferred by the owner. No Android device was tested.
+- Production behavior and the local-only default are unchanged in this slice. The phone acceptance procedure is in [ADR 0039](docs/adr/0039-lan-session-media-delivery-contract.md).
+
+## 70. F3 concurrent downloads during demo Local Save — 2026-12-17
+
+- Android is deferred by the owner. No Android result is inferred from iPhone.
+- From apps/desktop-player run `go test . -run '^TestDemo(PhotoSessionRunsCaptureRenderAndLocalSave|LocalSaveDuringConcurrentDownloads)$|^TestGuestPhotoDownload' -count=2 -v`. Both rounds and go vet . passed on native Windows outside the sandbox. In the sandbox the baseline and loaded demo both failed at Local Save. The underlying sandbox-specific cause was not isolated.
+- TestDemoLocalSaveDuringConcurrentDownloads uses loopback, a simulated allowed peer and four finalized fixtures. It pauses the first JPEG write on all four handlers, checks HTTP 503 for a fifth request, completes three synthetic captures, editing, render and Local Save, then verifies all four distinct JPEGs and a successful retry. Production settings remain local-only by default.
+- Next verify sustained traffic on physical kiosk hardware with camera preview/capture, Local Save and printing. This regression covers occupied download slots, not sustained bandwidth, native Ubuntu or long-duration hardware soak.
+
+## 71. F3 B525 capture under continuous HTTP traffic — 2026-12-17
+
+- Three Windows baseline/loaded pairs passed with 18 physical captures, six decoded Local Saves and 84 byte-verified synthetic downloads. No observed degradation at the Go preview publisher or in total session duration. Default local-only unchanged.
+- [Results and reproduction](docs/knowledge-base/CAMERA_RELIABILITY_RESULTS.md). Next verify visible kiosk preview with sustained external LAN clients over a longer run. Android remains deferred.
+
+## 72. Interrupted external Wi-Fi kiosk soak — 2026-12-17
+
+- A temporary instrumented Windows Wails kiosk ran with a physical B525 while iPhone Safari repeatedly downloaded a synthetic JPEG over Wi-Fi. The kiosk logged 17 completed sessions, each with a displayed decoded final Local Save; 51 capture JPEGs and 17 output JPEGs were found, and their decoding was checked. Preview metrics reported 25–26 idle frames and 67–68 session frames per completed cycle, with maximum reported frame gaps of 218 ms and 214 ms respectively and no hidden frames.
+- The phone load log recorded 202 successful JPEG requests and zero failures before the temporary listener was removed. The kiosk log ended after starting cycle 18, about 7.5 minutes after startup, without its normal END record. The reason for the early exit is unknown; the wrapper's exit code alone does not establish success. The intended 10-minute concurrent soak remains incomplete. This instrumented run does not establish printing, native Ubuntu, or production release acceptance.
+- The temporary capture/output data remain at `%LOCALAPPDATA%\Temp\PhotoBoothF3-b3abf8217655497f98efabebd4a567cb`; they can contain private camera imagery. No test listener on TCP 8765 was present on continuation. Repeat the full run with a cooperating external client, investigate any early kiosk exit, and verify cleanup before drawing an acceptance conclusion.
+
+## 73. Five-minute external Wi-Fi kiosk soak — 2026-12-17
+
+- At the owner's request the repeat was shortened to five minutes. An instrumented Windows Wails kiosk with the physical B525 completed 12 sessions and exited with `END ok`; 36 capture JPEGs and 12 saved outputs decoded successfully. The kiosk showed the final JPEG in each session and recorded idle and session preview frames throughout.
+- On the same Wi-Fi, iPhone Safari decoded repeated 739,136-byte synthetic JPEG downloads: 138 successes and zero reported errors over the full phone run, including the kiosk interval. This is a five-minute concurrent test, not a ten-minute or full-day soak; the previous early exit remains unexplained. Printing and native Ubuntu were not tested.
+- The test listener reported its firewall rule removed, no TCP 8765 listener remained, and the PhotoBooth firewall rule names matched the pre-run observation. Temporary camera images remain in `%LOCALAPPDATA%\Temp\PhotoBoothF3-5a0fff970cde4d3886f08ffd2043d512` and may contain private imagery.
+
+## 74. Residual LAN firewall rule guard — 2026-12-17
+
+- LAN activation now refuses to add another rule when an existing PhotoBooth LAN delivery rule is found in Windows PersistentStore or the active Ubuntu iptables ruleset. Existing rules are not deleted. This guards against accumulating rules after abnormal exit; it also blocks concurrent listeners, and the check is not atomic across processes.
+- Automated delivery tests cover residual Ubuntu markers, and the Windows command test checks that the ownership-filtered preflight is generated. The opt-in live firewall test now exercises refusal and re-enablement after cleanup, but has not been rerun with OS privileges for this change. Automatic forced-exit cleanup, cross-process coordination, and the unelevated production privilege path remain open. See ADR 0039.
+
+## 75. Live Windows residual-rule and forced-exit tests — 2026-12-17
+
+- With a scoped temporary rule on Wi-Fi and an unused test port, the elevated `TestLiveLANFirewallScopeAndCleanup` passed on Windows: another rule was refused until the first was removed, after which activation succeeded. No socket was opened.
+- Added and ran the opt-in `TestLiveLANFirewallForcedExit`: an elevated child created a rule, the parent killed it, confirmed the residual rule still existed and blocked another manager, then removed the exact test rule using the identity held by the parent. The test passed; no PhotoBooth LAN rule or test listener remained afterward. This tests the firewall component, not a crashed Wails process or automatic production recovery.
+- Focused delivery tests and vet passed. The next implementation must design durable ownership, privileged cleanup and cross-process coordination before calling forced-exit recovery complete; do not infer them from this test.
+
+## 76. Manual Windows LAN firewall remediation — 2026-12-17
+
+- Added `tools/self-service/repair-lan-firewall-windows.ps1` and documented its inspect-then-remove workflow in `tools/self-service/README.md`. Removal requires an exact generated rule identity, matching ownership metadata and single TCP port, explicit confirmation that all PhotoBooth processes are stopped, and no listener on that port. It does not request elevation or automatically recover after a crash. The port check is not atomic with another process starting.
+- Mock checks covered read-only inspection, confirmation, invalid/wildcard names, active listeners, listener-inspection failure, unexpected ports and ownership mismatch. A privileged Windows smoke created a temporary scoped rule, inspected it and removed it using the helper. No test rule or listener remained. `git diff --check` passed with line-ending warnings only.
+- ADR 0039 records the proposed machine-wide lease, protected durable ownership and privileged recovery requirements. These are not implemented; automatic crash recovery, cross-process coordination, Linux remediation and the unelevated-kiosk privilege path remain open.
+
+## 77. F3 policy, recovery and separate-client progress — 2026-12-17
+
+- Operator link settings now support 1–1440 minutes and 1–20 downloads, with 15/3 defaults and per-grant persistence. Windows UAC listener smoke passed with two-minute/five-download settings; Raspberry Debian 12 ARM64 downloaded the correct synthetic JPEG three times and received 404 on the fourth. Temporary listener and firewall rule were removed.
+- Windows and Linux now coordinate participating processes with OS leases and recover a single matching V2 firewall rule on explicit start. Windows forced-exit component and Wails-binding process tests passed at earlier checkpoints; changed identity handling has automated coverage but its final elevated repeat was canceled at UAC. Linux helper and actual iptables recovery passed in a disposable Raspberry network namespace with UFW-shaped chains; the host firewall was not modified. Headless polkit authentication failed before mutation, so native Ubuntu desktop authorization remains unverified.
+- The Debian packager builds a separate root-owned Linux helper. A WSL packaging fixture using `/usr/bin/true` confirmed helper inclusion and package checksum; it was not a real Wails package acceptance. The helper additionally uses `golang.org/x/sys` v0.36.0; its notices are included. Native Ubuntu 24.04 kiosk, polkit/UFW, separate-client and printer interference acceptance remain open; Android was deferred. F3 is not yet release-accepted.
+
+## 79–80. Latest continuation: MVP UI, early-end fix and Computer Use blocker (2026-12-18)
+
+This update supersedes older next-step instructions. The owner paused F3 and prioritized the MVP guest UI; section 78's F3 gates remain open. Preserve the existing uncommitted worktree.
+
+- Guest UI was refined using `ui-ux-pro-max`: warm cream/coral/lavender styling, large shutter near the bottom, separate finish action, shorter guidance, and serially generated frame thumbnails using session captures and the non-mutating preview path. Public photobooth examples informed the design; direct Figma Community access was blocked and no third-party design assets were bundled. The shutter shifting when disabled during countdown was corrected and observed centered on Windows.
+- A real B525 Windows Wails session captured three photos, showed distinct two- and three-slot thumbnails, selected the two-slot frame, previewed and saved successfully. The camera scene was nearly black, so this does not assess representative portrait lighting or image quality. Physical touchscreen, printer and native Ubuntu remain untested.
+- A later 2/3-photo early-end test entered editing but preview failed because manifest, finalization and recovery still required the full quota. The fix keeps `ExpectedShots` as the quota and permits a finalized version-4 timed session with nonzero matching committed captures and editing enabled to preview, freeze, render, save and recover. Fixed-count and inconsistent/unfinalized sessions remain guarded. Same-session and restart local-output retry use the actual count; the customer projection exposes retry with a preserved render. After a render failure freezes a recipe, preview permits only the same selection. See `internal/booth/session/{edit_recipe.go,manifest.go}`, `internal/booth/workflow/{editing_preview.go,editing_finalize.go}`, `apps/desktop-player/{player.go,customer_session.go}` and `docs/knowledge-base/SESSION_CRASH_RECOVERY.md`.
+- Observed validation after the fix: root `go test ./...` passed; focused Wails tests passed for full and partial sessions, editing recovery, output retry in the same session and after restart, preserved render, and finalized recovery. Session/workflow/output tests passed, including invalid partial metadata and rejection of a changed frozen recipe. Windows Wails `run-photobooth.ps1 -NoLaunch` built successfully. An initial parallel frontend build / Go test raced generated `dist` files; later sequential tests passed. These tests do not establish actual physical crash, power-loss or printer acceptance.
+- Final real B525 UI verification after the fix was interrupted after capturing two photos and ending the session; preview and save were **not** observed on the final build. The disposable fixture `%LOCALAPPDATA%\Temp\PhotoBoothMultiFrame-81326865e5fb4a18b27914eb76f49e6b` and other prior `PhotoBoothUIReview-*`, `PhotoBoothUIDesign-*`, `PhotoBoothFrameReview-*`, and F3 test roots may retain private camera imagery. Do not commit them. An earlier automatic approval review rejected stopping a test process and removing its temporary directory; cleanup was not verified.
+- Latest `mcp__cua_repl` inventory attempts report `Computer Use native pipe is unavailable: failed to connect native pipe: The system cannot find the file specified. (os error 2)` and browser host unavailable. JS reset did not fix it. The user invoked `computer-use:computer-use`; `@oai/sky` initialized but `sky.list_apps()` returned the same error. Orca CLI had previously returned `runtime_access_denied (EPERM)`, including from the user's PowerShell; later `orca status --environment local` returned runtime `ready` and `orca computer capabilities` reported its Windows provider available. These are separate observations and do not establish that the Computer Use native host works. Windows previously reported B525 status OK.
+- Next: restore the Computer Use native host/pipe using supported environment diagnostics; do not claim repair before app inventory/window observation succeeds. Then use a disposable local profile with compatible two- and three-slot frames, capture two photos, end early, verify the thumbnail, preview, confirm, local JPEG and return to idle. If feasible, separately verify operator recovery after an actual process interruption and output-only retry. Keep test imagery local and follow applicable cleanup authorization/policy. If the host remains unavailable, report the exact blocker.
+- Current branch `feat/enhance-ui`, HEAD `befdfff`. F3, UI and early-end changes are uncommitted. Inspect `git status` and preserve user changes; no reset, clean, checkout, commit or push was performed in this continuation.
+
+## 78. F3 paused by owner
+
+The owner requested that F3 be noted and work proceed to other plan steps. F3 is paused, not accepted: preserve section 77's outstanding Windows final recovery repeat, native Ubuntu 24.04 desktop/polkit/UFW and separate-client acceptance, and printer interference checks; Android remains deferred. Existing F3 changes remain uncommitted. Proceed with independent work while retaining local-only defaults and the unfinished gates.
+
+The next independent preparation is the Cloud identity foundation's real PostgreSQL integration/security testing described in ADR 0041. The existing `internal/cloudservice` unit suite and vet passed on this checkpoint. No local PostgreSQL executable or Docker command was found on Windows; the unit tests do not prove migrations, tenant isolation or pairing concurrency against a real database. F4 physical-printer acceptance also needs hardware. Cloud media implementation and deployment remain subject to the roadmap's acceptance boundary unless the owner explicitly changes that boundary.
+
+## 81. Early-end real UI verification with Orca
+
+- Windows Wails with B525 and isolated PhotoBoothOrcaUITest profile: captured 2/3 photos, ended early, selected the two-slot frame (three-slot disabled), generated 1200x1800 preview, confirmed Local Save, and returned to idle. The saved JPEG decoded at 1200x1800. Orca computer accessibility interaction was used; no physical touchscreen, printer, crash or power-loss test was performed.
+- Test profile at %LOCALAPPDATA%\Temp\PhotoBoothOrcaUITest retains camera images. The test app was left open at idle. Orca computer worked; the separate Computer Use native pipe was not verified repaired in this run.
+
+
+## 82. Guest frame guidance and three-photo UI check
+
+- Guest frame cards now show photo count and selected/choose state instead of package version and pixel dimensions. Quota-complete guidance takes precedence over a stale countdown, with wording matched to editing enabled/disabled.
+- Windows Wails build and Vite build passed. On B525 using Orca and an isolated profile, captured 3/3, verified shutter disabled, changed to a two-photo frame, removed and replaced a photo, verified preview disabled for incomplete selection, previewed and saved locally, then returned to idle. Frame card wording was observed on that build. The subsequent quota-guidance correction passed frontend build but has not been retested in the Wails UI. Desktop go test was interrupted after a sequential run did not finish promptly; a preceding parallel run failed because Vite replaced embedded files during compilation. No touchscreen, printer, filter, timeout, recovery or disabled-editing UI acceptance is claimed.
+
+
+## 83. Wails remaining-flow checks and one-photo blocker
+
+- Rebuilt latest Windows Wails candidate. With B525 and isolated profiles, observed corrected quota guidance both with editing ON and OFF. Editing OFF: Finish disabled below quota; 3 captures, automatic composition, local save; JPEG decoded 1200x1800. Editing ON: Sepia preview, change to grayscale invalidated preview and disabled confirmation, re-preview and save succeeded; manifest recorded grayscale and saved JPEG decoded 1200x1800. Zero-capture timeout returned to idle.
+- One-capture timeout with only 2- and 3-slot enabled frames opened an editor with no compatible frame or completion route. The session and capture remain under %LOCALAPPDATA%\Temp\PhotoBoothFlows-19579b25578a44b3a236f815855c739b. Product decision requested; no automatic reuse, new frame or deletion was assumed. See MODULAR_OPERATION_PLAN.md open issue. The NoEdit test root %LOCALAPPDATA%\Temp\PhotoBoothNoEdit-8b47676fe88a4b76ae5ce4d3c41b61de also retains camera images.
+- Updated three old local-output retry test fixtures to use valid rendered manifests/JPEGs and current mismatch guard. Targeted retry tests and full desktop go test -count=1 -timeout 4m ./... passed; root render/workflow/session tests passed. Latest Wails build and git diff --check passed. Actual process interruption/recovery, physical touchscreen, printer and native Ubuntu were not tested in this continuation. User decision is pending for the one-photo dead end.
+
+
+## 84. Reuse captures when no frame fits
+
+- Owner approved reusing captures to fill frame slots when every enabled frame requires more photos than the session captured. Guest UI identifies repetition, fills the selected frame from selected captures, and previews/records each slot in the immutable recipe. Backend accepts repeated IDs only for this no-compatible-frame case. Original captures, allowlist and quota are unchanged. See ADR 0042.
+- B525 Wails early-end after one photo: selected two-slot frame, previewed, confirmed and saved; manifest recorded capture-01.jpg twice and saved JPEG decoded 1200x1800. Integration test covers one-capture editing after simulated app restart through preview/final save and rejects duplicate capture when a compatible frame exists. Actual Wails timeout after this change and touchscreen/printer acceptance were not run. Earlier one-photo timed-out session remains preserved in the existing PhotoBoothFlows temporary profile.
+
+- Full root go test passed before the final legacy-snapshot fallback adjustment; session/workflow tests passed after it. Full desktop go test -count=1 -timeout 4m ./... and final Windows Wails build passed after that adjustment.
+
+
+## 85. Real timed expiry with repeated capture
+
+- On Windows Wails with B525 and the isolated PhotoBoothFlows profile, captured one photo and allowed the 60-second timer to expire without pressing early finish. The editor enabled the three-slot frame and reported repetition; preview and Local Save succeeded, followed by return to idle. The manifest records duration_expired, one committed capture and capture-01.jpg in all three recipe slots. The saved JPEG decoded at 1200x1800. The test profile retains camera imagery; no touchscreen, printer, or crash testing was performed in this run.
+
+
+## 86. Operator UX and empty-session preview (2026-12-19)
+
+- Added task navigation and recovery summary, moved capture controls ahead of maintenance sections, collapsed advanced network, clarified separate save scopes, unsaved station-form status and discard confirmation. Frame activation/rollback and PIN change refuse to discard unsaved station form. Existing security and network authorization remain in place. Added idle Ctrl+Alt+O entry and PIN keyboard handling; five-tap entry is unchanged. Timed-session duration is editable, validated through StoreConfig, and older callers omitting it preserve the existing value. See STORE_CONFIG.md.
+- Windows Wails/Orca with isolated PhotoBoothOrcaUITest profile: owner created a disposable test PIN; shortcut and keyboard login worked; navigation opened network without enabling it; changing duration marked dirty, return showed discard confirmation, cancel preserved form, save persisted 90s, invalid negative duration showed an error without replacing stored config, restart reloaded 90s, and real B525 session showed 1:29. Dirty form blocked frame activation and confirmed discard retained 90s. The test profile retains a test PIN and private camera images.
+- Found and corrected an existing guest preview bug when a zero-photo timed session is ended: dismiss the cancelled host session before starting idle preview. On physical B525, the new build returned to idle and preview reported ready. No new firewall changes, physical printer or touchscreen tests were performed. Inactivity auto-lock can discard unsaved form edits; this is documented and remains a UX limitation.
+
+- Root and desktop Go test suites and vet passed; Vite and final Wails Windows build passed. Git diff --check passed after normalizing whitespace from generated Wails models. Final build includes a clarification that optional LAN delivery is controlled separately; that wording-only change was not separately rechecked in the UI.
+
+
+## 87. Preserve Operator drafts across inactivity lock (2026-12-19)
+
+- Operator auto-lock preserves non-secret station, LAN and Windows remote-administration form drafts in process memory only. Reauthentication is required before restoration; no values are saved or services enabled automatically. Station drafts use a per-field three-way merge; conflicting stored values require an explicit apply/discard choice. LAN and maintenance drafts require explicit review against current interfaces; HTTP risk acknowledgement is reset. PIN fields and cleanup approvals are cleared. Drafts do not survive app exit/crash; StoreConfig is not externally hot-reloaded. See STORE_CONFIG.md.
+- Real five-minute inactivity test on Windows Wails using disposable PhotoBoothOrcaUITest: station duration changed from 90s to unsaved 120s and LAN link lifetime from 15 to unsaved 20. Auto-lock returned to Customer Mode. After PIN login, 120s reappeared as unsaved while config still held 90s; LAN review restored 20 and the HTTP risk checkbox remained off. Explicit station save changed config to 120s. Returning to booth warned before discarding LAN edits; delivery remained local. No firewall or listener was enabled. Test profile retains test PIN and camera images.
+- Node draft merge tests, root Go suite, desktop Go suite and desktop vet passed; Windows Wails build and git diff --check passed. Conflict UI and remote-administration draft restore were not exercised on a real timed lock; merge conflict logic is unit-tested. No touchscreen or crash/restart draft persistence is claimed.
+
+
+## 88. Conflict and remote administration draft verification (2026-12-19)
+
+- Actual Windows Wails with the existing isolated PhotoBoothOrcaUITest profile: entered a synthetic remote maintenance IPv4, left the app inactive until automatic lock, authenticated again, and selected Review previous maintenance inputs. The address and review warning returned. LanmanServer remained Stopped/Disabled; no SMB enable or firewall mutation was requested. Returning to booth warned about discarding the unsaved network input.
+- Conflict UI was exercised using an isolated copied Wails source/build and profile, with test-only 25-second inactivity timeout and a frontend fixture that substitutes 180s for the loaded duration on second operator entry. A 150s unsaved draft conflicted with that simulated value. Save was blocked while unresolved; Apply restored 150s, and a separate run tested Discard retaining the simulated 180s. The real fixture config remained 60s; this does not prove external config hot reload or a real concurrent writer. Test copy: %TEMP%\PhotoBoothConflictHarness and profile %TEMP%\PhotoBoothConflictData-5251e9d8120b402786b0a5e3a2147727; they contain an isolated test PIN.
+- The first test exposed that the conflict form was inert while the prompt asked operators to inspect current values. The warning now lists each conflicting field's current and previous value. The updated temporary Wails test confirmed both 180s and 150s were visible before discard. Node draft tests, Windows Wails build and git diff --check passed. Real production timeout duration was not measured in this run; no touchscreen or production firewall change was tested.
+
+
+## 89. Repeated-photo selection guidance
+
+- Guest editor now says to select at least one photo when every available frame needs repeated captures, rather than incorrectly requiring as many distinct photos as slots. The selected frame is identified even when repetition applies; preview status no longer shows pixel dimensions to guests.
+- Windows Wails/B525 test: captured one photo, ended early, deselected it and observed the corrected guidance and disabled preview; reselected it, previewed, saved and returned to idle. Windows Wails build and git diff --check passed. Test profile %TEMP%\PhotoBoothFlows-19579b25578a44b3a236f815855c739b retains camera imagery; no touchscreen or printer test was run.
+
+
+## 90. Editor loading failure guidance
+
+- The guest editor now shows an explicit loading failure rather than continuing to say it is preparing photos when options cannot load; a retry button reuses the existing non-mutating loading path. The error still directs the guest to the operator if retry fails.
+- Vite frontend build, existing operator-draft Node tests, Windows Wails build and git diff --check passed. The new failure/retry UI has not been exercised on a running Wails instance with an injected failure; that is the next verification step. No camera, touchscreen or printer acceptance was run for this slice.
+
+
+## 91. Editor retry Wails verification
+
+- On Windows with B525 and isolated PhotoBoothEditorRetry-386f4575397c4b3385dda4dd7f53948a profile, a temporary Wails source copy injected one frontend editor-load failure before calling the actual binding. After one capture and early end, the failure message and Try loading photos again appeared with preview/confirm disabled. Retry loaded the gallery, then preview, local save and return to idle succeeded. Capture SHA-256 was identical before and after; finalized JPEG decoded 1200x1800. This tests one simulated frontend failure, not an actual camera/IO fault. Temporary source copy and profile remain under %TEMP% and the profile contains camera imagery.
+
+
+## 92. Retry reloads customer session previews
+
+- Editor retry now reloads the current customer-safe session projection before re-fetching editor options, verifies that its token/state still match, and focuses Preview after a successful retry. This allows a transiently missing in-memory capture preview to recover without touching original files.
+- Wails/B525 test used a temporary source copy that returned an empty frontend preview list once. One capture reached editing, showed the retry action, then retry loaded the real session projection and gallery. Preview, local save and return to idle passed; the output-finalized JPEG decoded 1200x1800. Profile %TEMP%\PhotoBoothPreviewRetry-d4490e42978440f1a0a926a451296a8f retains camera imagery. This is simulated frontend projection failure, not a real camera or disk fault. Vite build, existing Node draft tests, Windows Wails build and git diff --check passed.
+
+
+## 93. Editing photo identity and frame slots
+
+- Keep each capture's original photo number stable when selection order changes, and show the frame slot or slots using that photo in the visible label and accessible button name.
+- Built the Wails app with `./run-photobooth.ps1 -NoLaunch`. On an isolated Windows profile with the B525 webcam, captured three photos, deselected photo 1 (photos 2 and 3 moved to slots 1 and 2), selected it again (slot 3), previewed and saved successfully. In another session, captured one photo and ended early: its label reported slots 1, 2, 3. This latter check did not wait for the timer to expire.
+- `node --test apps/desktop-player/frontend/src/operator-draft.test.mjs` passed (3 tests). Physical touchscreen and printer were not checked in this pass.
+
+## 94. Actual timeout with one captured photo
+
+- On the built Wails app using the isolated test profile and B525 webcam, started a timed session and captured exactly one photo. Observed 0:54 remaining and 1/3 photos, then waited without ending the session manually. After the real timer elapsed, the app automatically opened editing and showed photo 1 used in slots 1, 2, 3 of the selected three-photo frame.
+- Preview reported ready, and Confirm & save reached the Photo saved screen with a finished photo strip and local save confirmation. This check did not include a physical printer.
+
+## 95. Clarify frame examples
+
+- The guest editor now explains that frame examples use the original photo order without filters and directs guests to preview their current selection. Frame thumbnails were already cached illustrative examples, so they could otherwise be mistaken for the final selected order or filter.
+- Windows Wails build passed. On an isolated profile with the B525, captured two photos, ended early, observed the new guidance, reordered the selections, chose Sepia, previewed, and reached Photo saved. The accessibility tree confirmed the selected slot order and filter; this run did not independently inspect pixels or test a physical touchscreen or printer.
+
+## 96. Accessible transient feedback
+
+- Toast feedback now exposes a polite atomic status region, including the guidance shown when a guest tries to select more photos than the frame allows. Windows Wails build passed. Actual screen-reader announcement and the toast on the rebuilt running app have not been verified in this pass.
+
+## 97. Checkpoint and continuation
+
+- Sections 78 and 81�96 supersede older continuation notes and Git status. F3 remains paused with the acceptance gates in section 78 outstanding. The next independent preparation is real PostgreSQL integration testing for the existing cloud identity foundation (ADR 0041); unit tests alone do not establish database behavior.
+- The current checkpoint includes the LAN, recovery and UI work listed by Git. See the actual branch and commit for Git status rather than the historical entries above. No physical touchscreen or printer acceptance or production signing is claimed.

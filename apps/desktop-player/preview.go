@@ -543,6 +543,9 @@ func (a *App) handlePreviewRecoveryEvent(event recovery.Event) {
 }
 
 func (a *App) shutdown(context.Context) {
+	if err := a.closeLANListener(); err != nil {
+		fmt.Fprintf(os.Stderr, "photobooth LAN firewall cleanup failed: %v\n", err)
+	}
 	_ = a.StopCameraPreview()
 	if err := closeCameraPreviewDiagnostics(); err != nil {
 		fmt.Fprintf(os.Stderr, "photobooth preview diagnostics shutdown close failed: %v\n", err)

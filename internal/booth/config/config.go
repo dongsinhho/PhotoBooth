@@ -7,12 +7,15 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf16"
+
+	"github.com/dongsinhho/PhotoBooth/internal/booth/lan"
 )
 
 const (
@@ -86,7 +89,14 @@ type StorageSettings struct {
 }
 
 type MediaDeliverySettings struct {
-	Mode string `json:"mode"`
+	Mode              string `json:"mode"`
+	InterfaceIndex    int    `json:"interface_index,omitempty"`
+	InterfaceName     string `json:"interface_name,omitempty"`
+	Address           string `json:"address,omitempty"`
+	ClientSubnet      string `json:"client_subnet,omitempty"`
+	HTTPRiskAccepted  bool   `json:"http_risk_accepted,omitempty"`
+	LinkExpiryMinutes int    `json:"link_expiry_minutes,omitempty"`
+	DownloadLimit     int    `json:"download_limit,omitempty"`
 }
 
 type PaymentSettings struct {
@@ -517,6 +527,23 @@ func (cfg StoreConfig) Validate() error {
 	}
 	if mode := strings.ToLower(strings.TrimSpace(cfg.MediaDelivery.Mode)); mode != MediaDeliveryModeLocal {
 		return fmt.Errorf("unsupported media_delivery.mode %q (only local is implemented)", cfg.MediaDelivery.Mode)
+	}
+	if cfg.MediaDelivery.LinkExpiryMinutes < 0 || cfg.MediaDelivery.LinkExpiryMinutes > 1440 {
+		return errors.New("media_delivery.link_expiry_minutes must be 0 (default) or 1 to 1440")
+	}
+	if cfg.MediaDelivery.DownloadLimit < 0 || cfg.MediaDelivery.DownloadLimit > 20 {
+		return errors.New("media_delivery.download_limit must be 0 (default) or 1 to 20")
+	}
+	if cfg.MediaDelivery.InterfaceIndex != 0 || cfg.MediaDelivery.InterfaceName != "" ||
+		cfg.MediaDelivery.Address != "" || cfg.MediaDelivery.ClientSubnet != "" ||
+		cfg.MediaDelivery.HTTPRiskAccepted {
+		ip := net.ParseIP(strings.TrimSpace(cfg.MediaDelivery.Address))
+		_, subnet, subnetErr := net.ParseCIDR(strings.TrimSpace(cfg.MediaDelivery.ClientSubnet))
+		if cfg.MediaDelivery.InterfaceIndex <= 0 || strings.TrimSpace(cfg.MediaDelivery.InterfaceName) == "" ||
+			ip == nil || ip.To4() == nil || subnetErr != nil || !lan.IsPrivateSubnet(subnet) ||
+			!subnet.Contains(ip) || !cfg.MediaDelivery.HTTPRiskAccepted {
+			return errors.New("media_delivery LAN selection must contain a private IPv4 interface, matching subnet and HTTP risk acknowledgement")
+		}
 	}
 	if mode := strings.ToLower(strings.TrimSpace(cfg.Payment.Mode)); mode != PaymentModeNotRequired {
 		return fmt.Errorf("unsupported payment.mode %q (only not_required is implemented)", cfg.Payment.Mode)

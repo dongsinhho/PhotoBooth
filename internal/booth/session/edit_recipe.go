@@ -14,6 +14,18 @@ import (
 
 const EditRecipeSchemaVersion = 1
 
+// CapturesCompleteForEditing accepts an explicitly finalized timed session
+// with fewer captures than its quota, while preserving fixed-count rules.
+func CapturesCompleteForEditing(m Manifest) bool {
+	if m.CompletedShots == m.ExpectedShots && m.ExpectedShots > 0 {
+		return true
+	}
+	return m.Version == ModularManifestVersion && m.ProfileSnapshot != nil &&
+		m.ProfileSnapshot.Modules.OutputEditing.Enabled && m.PhotoSession != nil &&
+		m.PhotoSession.Status == PhotoSessionFinalized && m.CompletedShots > 0 &&
+		m.CompletedShots < m.ExpectedShots && m.PhotoSession.SuccessfulStillPhotos == m.CompletedShots
+}
+
 // EditRecipe freezes the ordered capture-to-slot mapping and the exact
 // session-owned frame definition selected for rendering. Capture IDs are
 // ordered by frame slot index; original captures are never modified.
@@ -73,7 +85,7 @@ func FreezeEditRecipe(manifest *Manifest, recipe EditRecipe, confirmedAt time.Ti
 		return errors.New("edit recipes require a modular version-4 session manifest")
 	}
 	if (manifest.Phase != PhaseCapturing && manifest.Phase != PhaseEditing) ||
-		manifest.CompletedShots != manifest.ExpectedShots {
+		!CapturesCompleteForEditing(*manifest) {
 		return errors.New("edit recipe can only be frozen after all session captures are committed and before rendering")
 	}
 	if confirmedAt.IsZero() {
@@ -111,7 +123,7 @@ func validateEditRecipe(manifest Manifest, recipe *EditRecipe) error {
 	if recipe.SchemaVersion != EditRecipeSchemaVersion {
 		return fmt.Errorf("unsupported edit recipe schema version %d", recipe.SchemaVersion)
 	}
-	if manifest.Phase == PhasePreflight || manifest.CompletedShots != manifest.ExpectedShots {
+	if manifest.Phase == PhasePreflight || !CapturesCompleteForEditing(manifest) {
 		return errors.New("edit recipe requires all expected captures to be committed")
 	}
 	if recipe.ConfirmedAt.IsZero() || recipe.ConfirmedAt.Before(manifest.CreatedAt) ||
@@ -123,6 +135,21 @@ func validateEditRecipe(manifest Manifest, recipe *EditRecipe) error {
 		return errors.New("edit recipe must map exactly one selected capture to each frame slot")
 	}
 	seenCaptures := make(map[string]struct{}, len(recipe.SelectedCaptureIDs))
+	reuseAllowed := manifest.CompletedShots > 0 && manifest.CompletedShots < recipe.FrameSlotCount
+	framesForReuse := manifest.ProfileSnapshot.Frames
+	if framesForReuse.UsingLegacyFrame {
+		slots := framesForReuse.LegacySlotCount
+		if slots == 0 {
+			slots = manifest.ExpectedShots
+		}
+		reuseAllowed = reuseAllowed && slots > manifest.CompletedShots
+	} else {
+		for _, frame := range framesForReuse.AllowedPackages {
+			if frame.SlotCount <= manifest.CompletedShots {
+				reuseAllowed = false
+			}
+		}
+	}
 	for index, id := range recipe.SelectedCaptureIDs {
 		if !strings.HasPrefix(id, "capture-") || !strings.HasSuffix(id, ".jpg") {
 			return fmt.Errorf("edit recipe selected_capture_ids[%d] is invalid", index)
@@ -133,7 +160,7 @@ func validateEditRecipe(manifest Manifest, recipe *EditRecipe) error {
 			id != fmt.Sprintf("capture-%02d.jpg", number) {
 			return fmt.Errorf("edit recipe selected_capture_ids[%d] does not identify a committed capture", index)
 		}
-		if _, exists := seenCaptures[id]; exists {
+		if _, exists := seenCaptures[id]; exists && !reuseAllowed {
 			return fmt.Errorf("edit recipe contains duplicate capture ID %q", id)
 		}
 		seenCaptures[id] = struct{}{}

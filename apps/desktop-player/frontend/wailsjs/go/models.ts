@@ -53,6 +53,29 @@ export namespace config {
 
 }
 
+export namespace delivery {
+
+	export class LANInterface {
+	    index: number;
+	    name: string;
+	    address: string;
+	    client_subnet: string;
+
+	    static createFrom(source: any = {}) {
+	        return new LANInterface(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.index = source["index"];
+	        this.name = source["name"];
+	        this.address = source["address"];
+	        this.client_subnet = source["client_subnet"];
+	    }
+	}
+
+}
+
 export namespace main {
 
 	export class CameraPreviewStatus {
@@ -162,6 +185,60 @@ export namespace main {
 	        this.name = source["name"];
 	        this.slot_count = source["slot_count"];
 	        this.path = source["path"];
+	    }
+	}
+	export class GuestPhotoDownload {
+	    qr_data_url: string;
+	    expires_at: string;
+
+	    static createFrom(source: any = {}) {
+	        return new GuestPhotoDownload(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.qr_data_url = source["qr_data_url"];
+	        this.expires_at = source["expires_at"];
+	    }
+	}
+	export class LANDeliverySelection {
+	    interface_index: number;
+	    interface_name: string;
+	    address: string;
+	    client_subnet: string;
+	    http_risk_accepted: boolean;
+	    link_expiry_minutes: number;
+	    download_limit: number;
+	    mode: string;
+
+	    static createFrom(source: any = {}) {
+	        return new LANDeliverySelection(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.interface_index = source["interface_index"];
+	        this.interface_name = source["interface_name"];
+	        this.address = source["address"];
+	        this.client_subnet = source["client_subnet"];
+	        this.http_risk_accepted = source["http_risk_accepted"];
+	        this.link_expiry_minutes = source["link_expiry_minutes"];
+	        this.download_limit = source["download_limit"];
+	        this.mode = source["mode"];
+	    }
+	}
+	export class LANListenerStatus {
+	    running: boolean;
+	    cleanup_required: boolean;
+
+	    static createFrom(source: any = {}) {
+	        return new LANListenerStatus(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.running = source["running"];
+	        this.cleanup_required = source["cleanup_required"];
 	    }
 	}
 	export class PhotoEditCaptureOption {
@@ -438,6 +515,7 @@ export namespace main {
 	    shot_count: number;
 	    countdown: string;
 	    interval: string;
+	    session_duration: string;
 	    session_retention_days: number;
 	    output_retention_days: number;
 	    frame_path: string;
@@ -455,6 +533,7 @@ export namespace main {
 	        this.shot_count = source["shot_count"];
 	        this.countdown = source["countdown"];
 	        this.interval = source["interval"];
+	        this.session_duration = source["session_duration"];
 	        this.session_retention_days = source["session_retention_days"];
 	        this.output_retention_days = source["output_retention_days"];
 	        this.frame_path = source["frame_path"];

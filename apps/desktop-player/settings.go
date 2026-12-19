@@ -22,6 +22,7 @@ type PlayerSettings struct {
 	ShotCount            int                              `json:"shot_count"`
 	Countdown            string                           `json:"countdown"`
 	Interval             string                           `json:"interval"`
+	SessionDuration      string                           `json:"session_duration"`
 	SessionRetentionDays int                              `json:"session_retention_days"`
 	OutputRetentionDays  int                              `json:"output_retention_days"`
 	FramePath            string                           `json:"frame_path"`
@@ -98,6 +99,7 @@ func (a *App) playerSettingsLocked() PlayerSettings {
 		ShotCount:            shotCount,
 		Countdown:            countdown,
 		Interval:             interval,
+		SessionDuration:      cfg.Capture.SessionDuration,
 		SessionRetentionDays: cfg.Storage.SessionRetentionDays,
 		OutputRetentionDays:  cfg.Storage.OutputRetentionDays,
 		FramePath:            framePath,
@@ -226,6 +228,10 @@ func (a *App) SavePlayerSettings(settings PlayerSettings) (PlayerSettings, error
 	}
 	cfg.Capture.Countdown = strings.TrimSpace(settings.Countdown)
 	cfg.Capture.Interval = strings.TrimSpace(settings.Interval)
+	// Preserve the existing duration for older callers that omit this field.
+	if strings.TrimSpace(settings.SessionDuration) != "" {
+		cfg.Capture.SessionDuration = strings.TrimSpace(settings.SessionDuration)
+	}
 	cfg.Storage.SessionRetentionDays = settings.SessionRetentionDays
 	cfg.Storage.OutputRetentionDays = settings.OutputRetentionDays
 	cfg.Frame.ConfigPath = framePath

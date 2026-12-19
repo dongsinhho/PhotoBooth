@@ -190,3 +190,5 @@ Never turn a proposal into an asserted fact.
 - [Third-party notice audit draft](../../THIRD_PARTY_NOTICES.md) - dependency, asset and notice audit status; not release-ready.
 - [Code signing policy](../CODE_SIGNING_POLICY.md) - intended SignPath Foundation signing policy; signing is not active.
 - [Latest handoff](../../HANDOFF_LATEST.md) - current audit checkpoint and next gates.
+
+- [ADR 0042: Repeat captures when no frame fits](../adr/0042-repeat-captures-for-unfillable-frames.md) records the accepted partial-session composition behavior.

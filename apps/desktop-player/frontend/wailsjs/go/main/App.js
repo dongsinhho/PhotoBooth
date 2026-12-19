@@ -102,6 +102,18 @@ export function GetFramePackageState() {
   return window['go']['main']['App']['GetFramePackageState']();
 }
 
+export function GetGuestPhotoDownload(arg1) {
+  return window['go']['main']['App']['GetGuestPhotoDownload'](arg1);
+}
+
+export function GetLANDeliverySelection() {
+  return window['go']['main']['App']['GetLANDeliverySelection']();
+}
+
+export function GetLANListenerStatus() {
+  return window['go']['main']['App']['GetLANListenerStatus']();
+}
+
 export function GetPhotoSessionEditingOptions(arg1) {
   return window['go']['main']['App']['GetPhotoSessionEditingOptions'](arg1);
 }
@@ -140,6 +152,10 @@ export function ListExportablePhotos() {
 
 export function ListInterruptedPhotoSessions() {
   return window['go']['main']['App']['ListInterruptedPhotoSessions']();
+}
+
+export function ListLANInterfaces() {
+  return window['go']['main']['App']['ListLANInterfaces']();
 }
 
 export function LockOperatorMode() {
@@ -218,8 +234,16 @@ export function RollbackActiveFrame() {
   return window['go']['main']['App']['RollbackActiveFrame']();
 }
 
+export function SaveLANDeliverySelection(arg1) {
+  return window['go']['main']['App']['SaveLANDeliverySelection'](arg1);
+}
+
 export function SavePlayerSettings(arg1) {
   return window['go']['main']['App']['SavePlayerSettings'](arg1);
+}
+
+export function SetLANListenerEnabled(arg1) {
+  return window['go']['main']['App']['SetLANListenerEnabled'](arg1);
 }
 
 export function SetSmbAdminEnabled(arg1, arg2, arg3, arg4) {

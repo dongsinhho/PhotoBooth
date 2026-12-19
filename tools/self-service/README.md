@@ -118,3 +118,21 @@ The initial post-check incorrectly treated any listener as Disable failure. The 
 - Disable now verifies LanmanServer Stopped/Disabled, AutoShareWks=0, absence of the app Allow rule, and exact effective ActiveStore block filters before reporting success. Remaining PID 4 kernel listeners are warnings, not an automatic failure.
 
 Read-only validation after the correction passed: PowerShell AST parse, repeated-disable share preflight, and actual ActiveStore filter verification for all three managed block rules. No further state-changing Disable/Enable was run during this follow-up. Current ShinPc is already in the service/registry/firewall default-off state; repeat remote reachability from Unix after this state change is still required.
+
+## Windows LAN guest-delivery rule after an abnormal exit
+
+This separate tool handles only the PhotoBooth LAN guest-delivery rule, not SMB. Stop **all** PhotoBooth instances and keep them stopped until cleanup finishes. In an elevated PowerShell, list possible identities and inspect the matching rule:
+
+```powershell
+Get-NetFirewallRule -PolicyStore PersistentStore | Where-Object { $_.Name -clike 'PhotoBooth-LAN-Delivery-*' } | Select-Object Name, Group, Description
+$rule = 'PhotoBooth-LAN-Delivery-PASTE-EXACT-IDENTITY'
+.\tools\self-service\repair-lan-firewall-windows.ps1 -Action Inspect -RuleName $rule
+```
+
+The placeholder is not a valid identity. Review the exact rule and its program, interface, addresses and port. Only after determining it belongs to the stopped booth, remove that one identity:
+
+```powershell
+.\tools\self-service\repair-lan-firewall-windows.ps1 -Action Remove -RuleName $rule -ConfirmRuleName $rule -ConfirmPlayerStopped
+```
+
+The helper rejects mismatched ownership, unexpected filters and any listener on the rule's port. It does not close applications, request UAC or perform unattended recovery. The listener check is not a cross-process lock; starting a booth concurrently can race cleanup. If ownership or inactivity is uncertain, do not remove the rule. The mock checks can be run without elevation with `powershell -NoProfile -File .\tools\self-service\repair-lan-firewall-windows.test.ps1`.

@@ -31,7 +31,7 @@ type customerPlayerSession struct {
 // printer queue/job data. Those stay inside Go for recovery and operator work.
 func (s PlayerSession) MarshalJSON() ([]byte, error) {
 	outputRetryAvailable := s.RenderedPath != "" && s.OutputPath == "" &&
-		s.Total > 0 && s.Captured >= s.Total &&
+		s.Total > 0 && s.Captured > 0 && s.Captured <= s.Total &&
 		(s.State == "failed" || s.State == "partial_success" || s.State == "timed_out")
 	return json.Marshal(customerPlayerSession{
 		Token:                 s.CustomerToken,

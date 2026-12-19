@@ -23,7 +23,9 @@ Then create the .deb:
   --output-dir ./artifacts/linux
 \`\`\`
 
-The packager derives ELF shared-library dependencies using dpkg-shlibdeps on the Ubuntu 24.04 build runner. It installs the executable under /usr/lib/photobooth, a desktop launcher under /usr/bin, a GNOME/XDG desktop entry, the application icon and license/quickstart documents. The package does not create a system service, run the GUI as root, replace the desktop shell or write to any user's home directory.
+The packager requires the repository's Go toolchain and builds a static `lan-firewall-helper` alongside the supplied Wails binary. It derives ELF shared-library dependencies using dpkg-shlibdeps on the Ubuntu 24.04 build runner. It installs the executable and root-owned helper under /usr/lib/photobooth, a desktop launcher under /usr/bin, a GNOME/XDG desktop entry, the application icon and license/quickstart documents. The package does not create a system service, run the GUI as root, replace the desktop shell or write to any user's home directory.
+
+Optional LAN delivery requires active default-deny UFW, iptables, `pkexec` and a working polkit authentication agent. These are not required for local-only capture. LAN firewall operations can request administrator authorization; missing or denied authorization leaves LAN disabled. Real Ubuntu desktop authorization and hardware acceptance remain pending.
 
 Install:
 

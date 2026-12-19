@@ -487,3 +487,91 @@ func TestValidateAcceptsAccessoryTriggerSourceForRuntimeAdapterResolution(t *tes
 		t.Fatalf("accessory is a supported trigger contract: %v", err)
 	}
 }
+
+func TestMediaDeliveryLANSelectionRequiresCompletePrivateNetworkAndRiskAcknowledgement(t *testing.T) {
+	cfg := Defaults()
+	cfg.MediaDelivery.InterfaceIndex = 4
+	cfg.MediaDelivery.InterfaceName = "Wi-Fi"
+	cfg.MediaDelivery.Address = "192.168.10.21"
+	cfg.MediaDelivery.ClientSubnet = "192.168.10.0/24"
+	cfg.MediaDelivery.HTTPRiskAccepted = true
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("valid local-only LAN selection should pass: %v", err)
+	}
+	if cfg.MediaDelivery.Mode != MediaDeliveryModeLocal {
+		t.Fatalf("saving a network selection must not enable LAN mode: %q", cfg.MediaDelivery.Mode)
+	}
+
+	tests := []struct {
+		name string
+		edit func(*StoreConfig)
+	}{
+		{"missing risk acknowledgement", func(c *StoreConfig) { c.MediaDelivery.HTTPRiskAccepted = false }},
+		{"public address", func(c *StoreConfig) { c.MediaDelivery.Address = "8.8.8.8" }},
+		{"subnet does not contain address", func(c *StoreConfig) { c.MediaDelivery.ClientSubnet = "192.168.20.0/24" }},
+		{"subnet includes public addresses", func(c *StoreConfig) { c.MediaDelivery.ClientSubnet = "192.168.0.0/15" }},
+		{"missing interface identity", func(c *StoreConfig) { c.MediaDelivery.InterfaceName = "" }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			candidate := cfg
+			tt.edit(&candidate)
+			if err := candidate.Validate(); err == nil {
+				t.Fatal("expected invalid LAN selection to fail validation")
+			}
+		})
+	}
+}
+
+func TestMediaDeliveryLANSelectionPersistsLocallyWithoutEnablingLAN(t *testing.T) {
+	cfg := Defaults()
+	cfg.MediaDelivery.InterfaceIndex = 7
+	cfg.MediaDelivery.InterfaceName = "Ethernet"
+	cfg.MediaDelivery.Address = "10.20.30.4"
+	cfg.MediaDelivery.ClientSubnet = "10.20.0.0/16"
+	cfg.MediaDelivery.HTTPRiskAccepted = true
+	cfg.MediaDelivery.LinkExpiryMinutes = 45
+	cfg.MediaDelivery.DownloadLimit = 7
+	path := filepath.Join(t.TempDir(), "store-config-v1.json")
+	if err := Save(path, cfg); err != nil {
+		t.Fatalf("Save(): %v", err)
+	}
+	loaded, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load(): %v", err)
+	}
+	if loaded.MediaDelivery.InterfaceIndex != 7 ||
+		loaded.MediaDelivery.InterfaceName != "Ethernet" ||
+		loaded.MediaDelivery.Address != "10.20.30.4" ||
+		loaded.MediaDelivery.ClientSubnet != "10.20.0.0/16" ||
+		!loaded.MediaDelivery.HTTPRiskAccepted || loaded.MediaDelivery.LinkExpiryMinutes != 45 || loaded.MediaDelivery.DownloadLimit != 7 {
+		t.Fatalf("LAN selection did not round-trip: %+v", loaded.MediaDelivery)
+	}
+	if loaded.MediaDelivery.Mode != MediaDeliveryModeLocal {
+		t.Fatalf("LAN selection persistence must not enable delivery: %q", loaded.MediaDelivery.Mode)
+	}
+}
+
+func TestLANGrantPolicyBounds(t *testing.T) {
+	for _, value := range []int{-1, 1441} {
+		cfg := Defaults()
+		cfg.MediaDelivery.LinkExpiryMinutes = value
+		if err := cfg.Validate(); err == nil {
+			t.Fatalf("accepted expiry %d", value)
+		}
+	}
+	for _, value := range []int{-1, 21} {
+		cfg := Defaults()
+		cfg.MediaDelivery.DownloadLimit = value
+		if err := cfg.Validate(); err == nil {
+			t.Fatalf("accepted limit %d", value)
+		}
+	}
+	for _, policy := range [][2]int{{0, 0}, {1, 1}, {1440, 20}} {
+		cfg := Defaults()
+		cfg.MediaDelivery.LinkExpiryMinutes, cfg.MediaDelivery.DownloadLimit = policy[0], policy[1]
+		if err := cfg.Validate(); err != nil {
+			t.Fatalf("policy %v rejected: %v", policy, err)
+		}
+	}
+}

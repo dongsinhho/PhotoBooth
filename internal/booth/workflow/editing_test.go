@@ -588,6 +588,15 @@ func TestFinalizeSessionEditCanResumeSameFrozenRecipeAfterRenderFailure(t *testi
 	if manifest.Phase != session.PhaseEditing || manifest.EditRecipe == nil {
 		t.Fatalf("failed render did not preserve editing phase and frozen recipe: %+v", manifest)
 	}
+	if _, err := PreviewSessionEdit(context.Background(), workDir, captured.SessionID, recipe, render.New()); err != nil {
+		t.Fatalf("preview frozen selection after render failure: %v", err)
+	}
+	changed := recipe
+	changed.SelectedCaptureIDs = append([]string(nil), recipe.SelectedCaptureIDs...)
+	changed.SelectedCaptureIDs[0], changed.SelectedCaptureIDs[1] = changed.SelectedCaptureIDs[1], changed.SelectedCaptureIDs[0]
+	if _, err := PreviewSessionEdit(context.Background(), workDir, captured.SessionID, changed, render.New()); err == nil {
+		t.Fatal("preview accepted a different selection after the recipe was frozen")
+	}
 	second, err := FinalizeSessionEdit(context.Background(), workDir, captured.SessionID, recipe, renderer, output.NewLocal(outputDir))
 	if err != nil {
 		t.Fatalf("resume same confirmed recipe: %v", err)

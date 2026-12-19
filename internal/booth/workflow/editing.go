@@ -22,12 +22,15 @@ func prepareSessionEdit(ctx context.Context, sessionDir string, manifest *sessio
 	}
 
 	if manifest.EditRecipe == nil {
-		recipe, err := defaultEditRecipe(*manifest, captures)
-		if err != nil {
-			return "", nil, err
-		}
+		var recipe session.EditRecipe
 		if requested != nil {
 			recipe = *requested
+		} else {
+			var err error
+			recipe, err = defaultEditRecipe(*manifest, captures)
+			if err != nil {
+				return "", nil, err
+			}
 		}
 		if err := session.FreezeEditRecipe(manifest, recipe, time.Now().UTC()); err != nil {
 			return "", nil, fmt.Errorf("freeze session edit recipe: %w", err)

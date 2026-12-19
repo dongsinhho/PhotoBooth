@@ -193,6 +193,10 @@ func TestTimedCustomerSessionAcceptsTriggersAndEndsIntoEditing(t *testing.T) {
 }
 
 func driveTimedPhotoSession(t *testing.T, app *App, started PlayerSession) {
+	driveTimedPhotoSessionCount(t, app, started, started.Total)
+}
+
+func driveTimedPhotoSessionCount(t *testing.T, app *App, started PlayerSession, count int) {
 	t.Helper()
 	readyDeadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(readyDeadline) {
@@ -216,7 +220,7 @@ func driveTimedPhotoSession(t *testing.T, app *App, started PlayerSession) {
 		interval = time.Duration(app.activeProfileSnapshot.PhotoSession.IntervalNanoseconds)
 	}
 	app.mu.Unlock()
-	for expected := 1; expected <= started.Total; expected++ {
+	for expected := 1; expected <= count; expected++ {
 		if err := app.TriggerPhotoCapture(started.ID, "touch"); err != nil {
 			t.Fatalf("TriggerPhotoCapture %d: %v", expected, err)
 		}
@@ -230,7 +234,7 @@ func driveTimedPhotoSession(t *testing.T, app *App, started PlayerSession) {
 		if got := app.CurrentPhotoSession().Captured; got != expected {
 			t.Fatalf("captured=%d after trigger %d, want %d", got, expected, expected)
 		}
-		if expected < started.Total && interval > 0 {
+		if expected < count && interval > 0 {
 			// The next manual trigger is not accepted until the configured inter-shot interval expires.
 			time.Sleep(interval + 150*time.Millisecond)
 		}
@@ -279,6 +283,10 @@ func TestTimedSessionEndedWithoutCapturesReturnsToIdleInsteadOfEditing(t *testin
 			}
 			if manifest.CompletedShots != 0 || manifest.Phase != session.PhaseCapturing {
 				t.Fatalf("empty timed session should remain a zero-shot capture-phase record: %+v", manifest)
+			}
+			idle, err := app.DismissPhotoSession(started.ID)
+			if err != nil || idle.State != "idle" {
+				t.Fatalf("dismiss cancelled empty session: state=%q err=%v", idle.State, err)
 			}
 			return
 		}

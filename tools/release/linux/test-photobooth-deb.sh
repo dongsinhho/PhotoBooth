@@ -23,6 +23,7 @@ cp "$deb" "$deb.sha256" "$relocated_output/"
 (cd "$relocated_output" && sha256sum -c "$(basename "$deb").sha256")
 dpkg-deb --info "$deb"
 dpkg-deb --contents "$deb" | grep -F '/usr/lib/photobooth/PhotoBooth'
+dpkg-deb --contents "$deb" | grep -F '/usr/lib/photobooth/lan-firewall-helper'
 dpkg-deb --contents "$deb" | grep -F '/usr/bin/photobooth'
 dpkg-deb --contents "$deb" | grep -F '/usr/share/applications/photobooth.desktop'
 dpkg-deb --contents "$deb" | grep -F '/usr/share/doc/photobooth/THIRD_PARTY_LICENSES.txt'

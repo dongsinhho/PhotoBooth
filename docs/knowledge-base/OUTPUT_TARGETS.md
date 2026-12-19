@@ -305,3 +305,30 @@ Customer Mode intentionally has no standalone Export panel or arbitrary destinat
 Validation on ShinPc (Windows): root go test -count=1 ./... PASS; root go vet ./... PASS; desktop Wails go test -count=1 -tags webkit2_41 ./... PASS; desktop Wails go vet -tags webkit2_41 ./... PASS; frontend npm run build PASS; Windows desktop go build -tags webkit2_41 PASS; git diff --check PASS after removing trailing whitespace in generated Wails models.ts. Linux/amd64 output test cross-compilation was previously verified, but it is not Linux runtime acceptance.
 
 F2 remains OPEN pending manual kiosk/native Save dialog acceptance, cancellation, existing-target collision, removable-media write on Windows and Ubuntu FAT/exFAT, and unplug/failure behavior. Keep F3 LAN implementation paused until F2 acceptance. F1 Local Save software/functional scope remains accepted; physical printer acceptance and hard power-loss/actual disk-exhaustion checks remain separate pre-release operational items.
+### F2 Operator Export manual test update and F3 backend start - 2026-12-16
+
+The product owner manually tested Export from Operator Mode on the Windows kiosk and confirmed the exported image file is created normally and opens as an image. The primary Export happy path is accepted on this environment. This does not establish removable-media or Ubuntu FAT/exFAT compatibility; cancellation, existing-target collision and unplug/failure remain separate edge acceptance.
+
+F3 backend foundation is now present in `internal/booth/delivery`: 256-bit opaque guest token generation, digest-only token persistence, one finalized JPEG per grant, 15-minute default / 24-hour maximum expiry, persistent revocation, three-download limit, JPEG digest/size verification, exact attachment streaming, trusted-subnet filtering, bounded concurrency/rate limits and explicit private-address listener binding. Unauthorized-subnet clients receive generic 404. Delivery tests/vet pass.
+
+Not yet integrated: operator network-interface/subnet selection, HTTP risk acknowledgement, Windows/Linux firewall setup, Wails listener lifecycle, finalized-session resolver, customer QR/link UI and mobile-device acceptance. `media_delivery.mode` remains local; no listener or guest QR is active. F3 is only at backend-foundation stage. Keep Cloud paused.
+
+### F3 topology and interface-discovery update — 2026-12-17
+
+The first LAN release will be station-hosted on the booth computer; a separate store LAN node is deferred to avoid extra hardware and deployment complexity. This remains conditional on bounded-resource/kiosk-soak acceptance. LAN stays disabled by default and Local Save remains the mandatory first target.
+
+The first discovery API lists active non-loopback private IPv4 interface candidates and their derived CIDRs. It is Operator-only and read-only: no listener, firewall rule or delivery mode is enabled. Generic discovery may include virtual adapters, so the Operator must explicitly select and confirm the intended guest network. Next work is the Operator selection/risk-acknowledgement UI, persisted policy, narrow platform firewall integration, and listener lifecycle. No customer QR is available yet.
+
+### F3 Operator LAN network configuration — 2026-12-17
+
+Operator Settings now expose active private IPv4 candidates and allow saving one booth interface/address/trusted subnet after explicit HTTP risk acknowledgement. The backend revalidates the current interface and subnet before saving; config validation rejects incomplete or public/mismatched selections. This is only a saved policy. LAN mode remains `local`; no port, firewall rule, listener, grant or Customer QR is created. Manual kiosk UI and restart-persistence acceptance remains pending.
+
+The UI restores HTTP acknowledgement only when interface index, name, address and subnet still match the current network. Selecting a different network requires a fresh acknowledgement. Native Windows UI Automation verified saving and reloading the settings across a kiosk process restart and confirmed the controls are hidden from customers. The LAN service requires scoped firewall success before binding and has rollback and stop-order coverage using an injected firewall adapter. [ADR 0039](../adr/0039-lan-session-media-delivery-contract.md)
+
+### F3 scoped firewall and Operator listener controls
+
+Live scope and cleanup tests passed on Windows Defender Firewall and Ubuntu 24.04 UFW/netfilter in an isolated WSL2 network namespace. Operator Settings can explicitly start and stop the listener for the current process on the saved private IPv4 address with TCP port 8765. Starting requires OS permission to manage the scoped rule. Normal startup stays local-only. Guest grants, links, QR codes and native Ubuntu kiosk acceptance remain open. [ADR 0039](../adr/0039-lan-session-media-delivery-contract.md)
+
+### F3 session-scoped guest QR
+
+With the LAN listener explicitly running, the customer result screen shows a QR after successful Local Save. The grant can retrieve only the finalized JPEG for that session and expires after 15 minutes or three downloads. The listener verifies the finalized session manifest and the bytes bound to the grant. The QR disappears from the kiosk on expiry or when the customer leaves the result. LAN failures are independent of Local Save. Windows LAN downloads passed on iPhone Camera/Safari. Android is deferred and native Ubuntu kiosk acceptance remains open. [ADR 0039](../adr/0039-lan-session-media-delivery-contract.md)

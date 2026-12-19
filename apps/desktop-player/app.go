@@ -25,10 +25,11 @@ import (
 )
 
 type App struct {
-	ctx           context.Context
-	startedAt     time.Time
-	benchmarkMode bool
-	reportPath    string
+	publishSessionPreview func(sessionCameraPreviewFrame)
+	ctx                   context.Context
+	startedAt             time.Time
+	benchmarkMode         bool
+	reportPath            string
 
 	kioskMu   sync.RWMutex
 	kioskMode bool
@@ -64,6 +65,9 @@ type App struct {
 
 	playerDataDir        string // injectable by tests; empty uses the OS user cache directory
 	settingsPath         string
+	lanMu                sync.Mutex
+	lanService           lanListener
+	lanClosing           bool
 	stationConfig        stationconfig.StoreConfig
 	settingsError        string
 	settingsSaving       bool

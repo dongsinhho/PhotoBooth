@@ -1038,3 +1038,87 @@ F2 remains OPEN pending manual native-dialog and kiosk acceptance, real removabl
 - F2 is still OPEN until manual kiosk/native-dialog, cancellation, collision, Windows removable-media, Ubuntu FAT/exFAT and unplug/failure scenarios pass. Linux cross-compilation alone is not runtime acceptance.
 - F3 LAN and further Cloud work remain paused until F2 is accepted. Previously implemented Tenant + Store + Station Enrollment & Authentication API remains a dormant Cloud foundation; it is not a dependency for F3.
 - Verification on ShinPc: root full Go tests/vet PASS; desktop Wails full tests/vet PASS; frontend production build PASS; Windows desktop build PASS; git diff --check PASS after generated binding whitespace cleanup.
+## 54. F2 Operator Export acceptance update and F3 LAN backend start - 2026-12-16
+
+The product owner manually tested Operator Mode Export on the Windows kiosk and confirmed that the exported JPEG file is created normally and opens as an image. The main Operator Export happy path is accepted on this environment. This is not evidence of removable-media compatibility or Ubuntu FAT/exFAT runtime behavior; cancellation, collision and unplug/failure remain separate edge checks.
+
+F3 backend foundations now exist in the previously untracked `internal/booth/delivery` package: opaque 256-bit guest tokens with digest-only persistence, one-artifact scope, expiry/revocation, a three-download limit, JPEG integrity verification, exact attachment streaming, trusted-subnet checks, bounded concurrency/rate limits and a listener that binds only an explicit private unicast address. The handler returns generic 404 for clients outside the trusted subnet or invalid grants. Tests and vet pass.
+
+This is not yet customer-facing LAN delivery. The package is not wired into Wails, station configuration, interface selection, firewall management or QR UI. `media_delivery.mode` remains `local`; no listener is enabled and no QR is emitted. F3 is IN PROGRESS at backend-foundation level only.
+
+Validation on ShinPc: delivery package tests/vet PASS; root full tests/vet PASS; desktop Wails full tests/vet PASS; frontend production build PASS; Windows desktop build PASS; Linux/amd64 delivery test cross-compile PASS (compile only). Race detector unavailable because CGO is disabled in the current Windows Go environment.
+
+Next: resolve station-hosted vs separate LAN-node topology; implement operator-only selected physical interface and trusted subnet selection; explicit HTTP risk acknowledgement and narrow Windows/Linux firewall integration; safe listener lifecycle; post-Local-Save grant creation and customer QR/link; Android/iOS and Windows/Ubuntu runtime acceptance. Prove LAN traffic cannot interfere with camera capture or local save. Cloud remains paused and is not a prerequisite.
+
+No stage, commit, push, reset, checkout, stash or clean performed.
+
+## 55. F3 station topology and operator interface discovery — 2026-12-17
+
+F2 Operator Export happy-path acceptance is confirmed by the product owner on the Windows kiosk: the exported image is created and opens normally. Cancellation, destination collision and removable-media/Ubuntu FAT-exFAT runtime behavior remain separate residual acceptance checks; do not overstate full F2 removable-media acceptance.
+
+F3 topology is resolved for the first release: use a **station-hosted LAN listener** on the booth computer, rather than requiring a separate store LAN node. This keeps the first release low-cost and self-contained. It remains conditional on bounded-resource/kiosk-soak evidence. LAN must remain disabled by default, local save must complete first, and listener/firewall exposure must be scoped to one explicitly selected private IPv4 interface and an explicitly acknowledged trusted subnet. HTTP's trusted-LAN interception risk must be shown to the operator.
+
+Implemented in this slice:
+- `delivery.DiscoverLANInterfaces` enumerates active, non-loopback interface addresses that are private unicast IPv4 and derives the corresponding subnet.
+- The discovery result is read-only metadata (interface index/name, IPv4 address and CIDR); it does not bind a socket, enable LAN mode or modify firewall rules.
+- Wails `ListLANInterfaces` is Operator-only and fails closed when called by a running host without authenticated Operator Mode.
+- Tests cover private IPv4 eligibility, subnet derivation, loopback/down/public/link-local exclusion and Operator authorization.
+
+Important limitation: generic Go interface enumeration cannot reliably classify every virtual adapter as physical. The next Operator UI must make adapter selection explicit and avoid implying that every candidate is a physical NIC. No settings persistence, firewall integration, listener lifecycle, grant-to-session wiring or customer QR is implemented in this slice. `media_delivery.mode` remains `local`.
+
+Validation on ShinPc:
+- `go test -count=1 ./internal/booth/delivery`: PASS.
+- `go vet ./internal/booth/delivery`: PASS.
+- Desktop targeted `TestListLANInterfacesRequiresOperator` with `-tags webkit2_41`: PASS.
+- Desktop `go vet -tags webkit2_41 .`: PASS.
+
+Next: build the Operator-only interface/subnet selection and explicit HTTP risk-acknowledgement UI; persist only the selected interface identity/address and confirmed client CIDR. Then implement platform-scoped firewall lifecycle and safe Wails listener start/stop. Do not enable LAN or emit customer QR until all fail-closed checks are in place.
+
+## 56. F3 Operator LAN network configuration — 2026-12-17
+
+Implemented the first Operator configuration slice:
+- Settings now include a dedicated LAN delivery network panel with active private IPv4 interface candidates, address and derived subnet.
+- The operator explicitly selects the booth interface and checks an HTTP trusted-LAN risk acknowledgement before saving.
+- Saved policy stores interface index/name, booth IPv4, trusted client CIDR and acknowledgement in the local station config.
+- Backend re-discovers interfaces and verifies that the selected index/name/address/CIDR still match an active private IPv4 candidate at save time.
+- Config validation rejects partial selections, public addresses, mismatched subnets and missing risk acknowledgement.
+- Save is guarded against active capture, output retry, retention work and concurrent settings save.
+- Operator-only Wails methods: `ListLANInterfaces`, `GetLANDeliverySelection`, `SaveLANDeliverySelection`.
+
+Safety boundary: saving network selection does not change `media_delivery.mode` from `local`; it does not open sockets, alter firewall rules, create grants or show customer QR. No LAN listener is active. HTTP is explicitly documented as trusted-LAN-only and bearer-link traffic can be observed by other participants on that network. Virtual adapters can appear in discovery; operator must select the actual customer network.
+
+Validation:
+- Root full suite and desktop full suite passed before the final extra authorization/config-validation tests.
+- Targeted config and delivery tests passed after adding invalid-selection cases.
+- Targeted Wails authorization tests passed for list/get/save methods.
+- Frontend Vite production build passed.
+- Windows Wails desktop build and desktop vet passed.
+- Manual kiosk visual/interaction test of the new panel has not yet been performed.
+
+Next: manual Operator Mode test of interface refresh, selection, HTTP acknowledgement and persistence across app restart; then implement narrowly scoped firewall lifecycle and listener start/stop. Keep delivery local-only until both are accepted.
+
+## 57. F3 network review and listener lifecycle foundation — 2026-12-17
+
+Operator acknowledgement applies to one exact interface/address/subnet selection. The UI requires a fresh acknowledgement on selection changes and if the saved network no longer matches discovery. Wails binding tests cover rejected stale settings and reload of the previously saved local-only policy in a fresh app instance.
+
+Windows kiosk UI Automation passed Operator network discovery, selection, acknowledgement, save and reload after a process restart with an isolated profile. The complementary Customer Mode smoke confirmed the network configuration controls were absent.
+
+The backend lifecycle applies the scoped firewall before binding, rolls back on bind failure and closes the socket before removing the rule on stop. Tests with an injected firewall verify failure ordering and cleanup retry. Continue with real Windows and Ubuntu firewall verification, then Wails enable/disable and shutdown, then the finalized-session resolver and Customer QR. [ADR 0039](../adr/0039-lan-session-media-delivery-contract.md)
+
+## 58. F3 firewall acceptance and session-only Operator listener controls
+
+The live scope and cleanup gate passed on Windows Defender Firewall and Ubuntu 24.04 UFW/netfilter in a WSL2 network namespace. Wails now supports explicit Operator start/stop against the saved private address on TCP 8765 and stops on normal exit. Launch and saved station policy remain local-only. Activation requires firewall privileges already available to the process. Guest artifact resolution and QR, elevated-helper packaging, forced-exit recovery and native Ubuntu end-to-end acceptance remain open. [ADR 0039](../adr/0039-lan-session-media-delivery-contract.md)
+
+## 59. F3 customer download QR
+
+The customer result screen obtains a QR for the current saved session when the Operator has started the listener. The grant binds one verified finalized JPEG for 15 minutes with a three-download limit. The normal startup policy and persisted delivery mode remain local-only. iPhone Camera/Safari passed the Windows LAN smoke. Android is deferred. Continue with separate-client subnet testing, native Ubuntu kiosk and kiosk soak during concurrent transfers. [ADR 0039](../adr/0039-lan-session-media-delivery-contract.md)
+
+## 60. F3 configurable grants and Windows recovery — 2026-12-17
+
+The owner selected Operator-configurable link limits. Settings accept 1–1440 minutes and 1–20 downloads; missing values retain the 15-minute/three-download defaults. Each persisted grant retains its own limits. An unelevated Windows Wails binding smoke passed through UAC with two synthetic JPEGs and a configured two-minute/five-download policy. A five-minute B525 kiosk/real iPhone Wi-Fi run completed 12 sessions and 138 phone downloads without a reported error; it does not establish a full-day soak or physical printing.
+
+Participating processes hold OS coordination leases. Both Windows and Linux use a helper gate and parent-start identity check; a later explicit start can recover one exact matching V2 firewall rule. A Windows Wails-binding process-kill/restart smoke passed. The Linux helper and orphan recovery passed actual iptables tests inside an isolated Debian ARM64 network namespace with UFW-shaped chains; headless `pkexec` authentication was denied. Real Ubuntu desktop polkit/UFW, native Ubuntu kiosk, physical printer interference, and Ubuntu separate-client acceptance remain open. Android remains deferred by the owner. Local-only remains the startup default. See ADR 0039 and the latest handoff for evidence and limitations.
+
+### Resolved: timed session with too few photos for every enabled frame
+
+On Windows Wails with a B525, a timed session expired with one committed capture while the station offered only two- and three-slot frames. The editor opened without a way to finish. The owner subsequently approved repeating captures when no enabled frame fits. The editor identifies this behavior, and the immutable recipe records the repeated capture per slot; see [ADR 0042](../adr/0042-repeat-captures-for-unfillable-frames.md).

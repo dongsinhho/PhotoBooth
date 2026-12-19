@@ -62,7 +62,7 @@ func FinalizeSessionEdit(ctx context.Context, sessionsRoot, sessionID string, re
 	if manifest.ProfileSnapshot.Modules.OutputEditing.Locked {
 		return fail(errors.New("output editing is locked by the station profile"))
 	}
-	if manifest.CompletedShots != manifest.ExpectedShots {
+	if !session.CapturesCompleteForEditing(manifest) {
 		return fail(errors.New("all expected captures must be complete before edit confirmation"))
 	}
 	if err := session.ValidateFramePackageSnapshots(sessionDir, manifest.ProfileSnapshot); err != nil {
@@ -73,8 +73,8 @@ func FinalizeSessionEdit(ctx context.Context, sessionsRoot, sessionID string, re
 	if err := stationconfig.ValidateStorageChild(sessionDir, captureDir); err != nil {
 		return fail(fmt.Errorf("validate captures directory: %w", err))
 	}
-	captures := make([]string, 0, manifest.ExpectedShots)
-	for index := 1; index <= manifest.ExpectedShots; index++ {
+	captures := make([]string, 0, manifest.CompletedShots)
+	for index := 1; index <= manifest.CompletedShots; index++ {
 		name := fmt.Sprintf("capture-%02d.jpg", index)
 		path := filepath.Join(captureDir, name)
 		if err := stationconfig.ValidateStorageChild(captureDir, path); err != nil {

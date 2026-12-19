@@ -73,11 +73,86 @@ The shared domain solves public HTTPS identity for the hosted service; it does n
 
 The hosted-cloud service boundary is defined separately in [ADR 0040](0040-photobooth-hosted-cloud-media-service.md).
 
-## Explicitly unresolved before implementation
+## Remaining implementation and acceptance gates
 
-- Whether the selected station itself serves LAN downloads or a separate store-controlled LAN node serves them. Prefer the station only if it can remain safely available without affecting kiosk capture.
-- Exact trusted-client selection UX, explicit HTTP risk acknowledgement and Windows/Linux firewall integration.
-- Operator-configurable expiry, download quota and retention defaults.
-- LAN-specific hosting topology, trusted-client selection and firewall integration. Hosted cloud service decisions are tracked in ADR 0040; provider/region selection and implementation remain open there.
+- Validate enabled Wails delivery on native Ubuntu hardware and exercise authorized and unauthorized clients. Test privilege handling and residual-rule recovery before release.
+- Decide whether expiry and download quota are operator configurable. Retention stays independent.
+- Verify phone downloads and kiosk operation under concurrent transfers before release.
 
-Until LAN implementation gates are resolved, `media_delivery.mode` remains `local` and no LAN listener or QR is enabled. Cloud export remains disabled until the hosted service is designed and implemented.
+`media_delivery.mode` remains `local`. Operator Mode can start the LAN listener for the current app process after the network is saved and the firewall scope is verified. Customer results can then show a QR code after Local Save succeeds. Cloud export remains disabled.
+
+
+## Topology resolution addendum — 2026-12-17
+
+The first LAN release will use a **station-hosted listener**: the booth process serves guest downloads directly from the same computer that runs the kiosk. A separate store-controlled LAN node is deferred. This avoids introducing additional hardware, deployment and synchronization requirements for the initial free/local-first product.
+
+This is a topology decision, not permission to expose the listener automatically:
+
+- LAN remains disabled by default and `media_delivery.mode` remains `local` until the complete integration and acceptance gates pass.
+- The listener may bind only to one explicitly selected private IPv4 address on the booth. No wildcard, loopback, public or fallback bind is allowed.
+- The operator must explicitly confirm the intended guest subnet and acknowledge that HTTP exposes the bearer link and image to other participants on that trusted LAN.
+- Firewall rules must be narrow to the selected interface/address and trusted subnet. Failure to create the scoped firewall rule must keep LAN delivery disabled.
+- The station-hosted choice is conditional on bounded-resource and kiosk-soak evidence showing that downloads do not disrupt camera preview, capture, local save or printing. If this cannot be demonstrated on the target Windows 11 / Ubuntu 24.04 hardware, revisit the separate-node option before release.
+
+The first interface-discovery slice exposes active non-loopback interfaces that have private unicast IPv4 addresses. It is read-only and does not distinguish every virtual adapter from physical hardware; the eventual Operator UI must clearly identify the selected adapter and require explicit confirmation. Discovery alone does not enable a listener or modify firewall state.
+
+## Operator network selection contract — 2026-12-17
+
+Operator Settings may persist one selected active private IPv4 interface identity, booth address, derived trusted client subnet and an explicit HTTP risk acknowledgement. The backend must re-enumerate current interfaces and match all selected identity/address/subnet fields immediately before persisting. Config validation independently rejects incomplete or invalid network selections.
+
+This configuration is not an enable switch. The only supported delivery mode remains `local`. Saving the selection must not bind a socket, add/remove firewall rules, mint grants or expose Customer Mode links/QRs. Those actions require a later explicit opt-in and a fully implemented platform firewall/listener lifecycle. The Operator UI must communicate that HTTP bearer links are visible to participants able to observe the trusted LAN.
+
+### Listener lifecycle foundation — 2026-12-17
+
+The LAN service requires a firewall adapter for the exact listener scope. It applies the rule before binding a private IPv4 TCP socket, rolls the rule back if binding fails, and closes the socket before removing the rule on stop. A failed rollback requires cleanup before another start. Tests exercise ordering and failure handling with an injected adapter. Windows rule generation rejects aliases with wildcard characters and explicitly blocks edge traversal. [Microsoft NetSecurity rule parameters](https://learn.microsoft.com/en-us/powershell/module/netsecurity/new-netfirewallrule)
+
+The trusted subnet must be contained entirely in a private IPv4 range. A private booth address alone can belong to a prefix that also includes public addresses. The same subnet check is used by discovery, station configuration, the firewall and the download handler.
+
+### Firewall rule ownership and acceptance
+
+Windows uses a unique rule name and matching description for each listener lifecycle. The adapter checks the selected connection profile and its effective default-block policy, reads the installed rule and all scope filters from `ActiveStore`, and deletes only its owned rule from `PersistentStore`. [Microsoft NetSecurity rule stores and filters](https://learn.microsoft.com/en-us/powershell/module/netsecurity/get-netfirewallrule)
+
+Ubuntu requires active UFW IPv4 input chains and a default-drop INPUT policy. The adapter appends a transient rule to `ufw-user-input`, verifies the complete rule with `iptables -C`, and deletes it by exact match including its unique comment. It leaves UFW configuration files and other rules alone. UFW reload or reboot can remove the transient rule, so a listener must not assume access after a policy reload. [Ubuntu UFW documentation](https://ubuntu.com/server/docs/firewalls/) and [iptables check and delete semantics](https://man7.org/linux/man-pages/man8/iptables.8.html)
+
+The live test `TestLiveLANFirewallScopeAndCleanup` requires `PHOTOBOOTH_FIREWALL_SMOKE=1`, `PHOTOBOOTH_FIREWALL_TEST_INTERFACE`, `PHOTOBOOTH_FIREWALL_TEST_ADDRESS`, and `PHOTOBOOTH_FIREWALL_TEST_PORT`. Run `go test -count=1 -v ./internal/booth/delivery -run '^TestLiveLANFirewallScopeAndCleanup$'` with those environment variables from an elevated shell on an authorized test host. Use an unused port between 49152 and 65535. The current test checks that a second rule is refused while the first remains, then removes the first twice and verifies another rule can be applied. It opens no socket and exercises rule scope and cleanup rather than client connectivity.
+
+The smoke passed with the native Windows Defender Firewall on ShinPc and with Ubuntu 24.04 UFW/netfilter inside an isolated WSL2 network namespace. Native Ubuntu kiosk and a separate client on each side of the intended network boundary remain deployment checks.
+
+### Wails session-only listener controls
+
+**Recovery guard (2026-12-17):** Windows inspects persistent rules with the PhotoBooth LAN name prefix; Ubuntu inspects active iptables comments. Direct, uncoordinated firewall calls refuse an existing rule. A coordinated listener can recover one V2 rule only under its OS lease and only when the complete selected rule scope matches. On Windows it also checks ownership metadata and executable; on Linux it uses `iptables -C` on the complete rule including its unique comment. Legacy, multiple, changed or ambiguous rules are not recovered automatically. Local-only capture is unaffected.
+
+On Windows on 2026-12-17, the scope/cleanup test passed. The updated opt-in `TestLiveLANFirewallForcedExit` killed a child after it created a V2 rule, verified refusal for a mismatched scope, then recovered the exact matching rule under the lease. A separate `TestLiveWailsLANCrashRecovery` killed a process running the real Wails App binding and listener, then started and stopped a new listener from the same disposable profile. Both passed with Windows firewall and no rule or listener left afterward. The latter did not open a Wails window or test power loss. These live tests require the explicit opt-in environment and an elevated test shell.
+
+**Windows manual remediation:** `tools/self-service/repair-lan-firewall-windows.ps1` offers a read-only inspection followed by an explicit exact-name removal for a rule whose generated identity, ownership metadata, inbound/allow action and single TCP port match. Removal additionally requires the operator to confirm all PhotoBooth processes are stopped and checks that no process is listening on that port. The check and deletion are not atomic with another process starting; keep every booth process stopped until completion. The tool does not discover an identity from a crashed app, coordinate processes, request elevation, or restore unattended operation. Linux remediation, durable ownership, automated recovery and the production privilege path remain open.
+
+The tool passed mocked denial and exact-removal checks, and an elevated Windows smoke that created, inspected and removed one synthetic scoped rule without opening a listener. The rule was absent afterward. This does not test a crashed Wails process or prove that the command is safe while another process starts concurrently.
+
+**Automatic recovery:** The V2 rule itself is the privileged record of its generated identity and exact scope. During a later explicit Operator Start, the application holds its process lease, checks that any prior V2 rule matches, deletes it and verifies absence before creating the new rule. Windows uses persistent firewall policy; Ubuntu uses transient iptables rules, which may disappear on reboot or UFW reload. Each platform uses a helper gate and process-start identity check to prevent a late privileged command from racing the next participating process. Windows also requires the same executable path; both require the same selected network. Anything ambiguous fails closed for manual inspection. Recovery does not run or enable LAN at startup. Power-loss durability, upgrades that change Windows executable paths, and native Ubuntu desktop integration remain open. A per-user writable file, PID alone, port check alone or a prefix scan is insufficient proof of ownership.
+
+Starting the listener is an explicit Operator action on TCP 8765. Wails re-enumerates the saved interface/address/subnet and the service applies and verifies its rule before binding. Saving the selection, starting the app, or returning to Customer Mode never starts it. The active listener lasts until Operator Stop or application exit. Changes to the saved network are blocked while it is running or firewall cleanup is pending.
+
+On Windows, an unelevated kiosk requests UAC approval for a short-lived system PowerShell process to apply or remove the rule; the kiosk itself remains unelevated. On Ubuntu, an unelevated kiosk invokes the packaged, root-owned `lan-firewall-helper` through `pkexec`; a working polkit installation, authentication agent and administrator credentials are required. The helper validates the parent process identity and the narrowly structured iptables arguments, holds an abstract-socket gate and arranges parent-death signals for its iptables child. The path fails closed when the helper, authorization or required default-deny UFW policy is unavailable. Either platform may ask for approval more than once, including on Stop and rollback. An elevated/root kiosk uses its existing authority. A timed-out helper is tracked and further operations are blocked until it exits. Stop closes the socket before cleanup, and normal Operator exit stays open if cleanup fails so the operator can retry. The station configuration remains local-only at startup.
+
+On 2026-12-17, an unelevated Windows process passed a live UAC firewall apply/remove smoke, and the Wails binding smoke passed using UAC with two synthetic images, a configured two-minute lifetime and five-download quota, plus expiry and local-only restart checks. A Debian 12 ARM64 Raspberry in the same Wi-Fi downloaded a synthetic JPEG from the Windows listener three times with matching digests and received 404 on the fourth. No Windows test rule or listener remained. The Linux helper passed scope, mismatched-scope and process-kill recovery tests against actual iptables in an isolated Raspberry network namespace with UFW-shaped test chains. Headless `pkexec` authorization was denied by polkit before a rule was added. Real native Ubuntu desktop polkit/UFW and separate-client acceptance remain required.
+
+### Guest QR after Local Save
+
+The Result view requests one QR with the active customer's in-memory session capability. The server verifies a saved terminal result and an `output-finalized` manifest for the same session. Grant creation and each download resolve the fixed `photo.jpg` under the configured output root. The manifest path must match that exact direct session child. Grant creation validates the complete JPEG and persists its digest and size alongside the token digest. The HTTP handler rechecks artifact identity and integrity before streaming it.
+
+The booth encodes the QR locally as a PNG. The Operator can configure the link lifetime from 1 to 1440 minutes and the quota from 1 to 20 downloads; defaults remain 15 minutes and three downloads. Each grant persists its own expiry and quota; older grant records without a quota retain the three-download default. Changing settings is blocked while the listener runs and does not change already-issued grants. Leaving the results screen clears the QR. An already scanned link remains usable while the listener is reachable, the grant is valid and the artifact is available. A failure to create or serve a link leaves the Local Save result intact.
+
+**Cross-process lease:** participating Windows processes hold a named global kernel mutex on a dedicated OS thread; participating Linux processes hold an abstract Unix socket in the network namespace. The lease is acquired before firewall changes and retained until successful firewall cleanup; the kernel releases it on process death. The scope is the Windows global namespace or the Linux network namespace, respectively. An inaccessible or busy lease fails closed. It coordinates participating versions only; it does not identify or remove residual firewall rules, authenticate a persisted recovery record, or coordinate programs that do not acquire this lease.
+
+### Phone acceptance on the booth LAN
+
+Use a disposable station profile, the synthetic camera, and the same trusted Wi-Fi as the booth. Start with a fresh process and check that the mode is local-only and the result screen omits the QR. Then start the listener explicitly in Operator Mode.
+
+1. Save a distinguishable synthetic result for each phone. Scan each fresh QR using the Android or iOS camera on the phone itself, open the link with its browser, and compare the downloaded JPEG with the corresponding local result. Record the OS, browser, and whether the photo opened.
+2. On each phone, open that same link three times from a fresh browser navigation to avoid reopening an existing download. The next request should show a generic not-found result.
+3. Scan a separate fresh QR without exhausting its quota. After 15 minutes, open the original link again and verify it is refused. Record any extra browser requests if the phone reaches the quota early.
+4. Stop the listener and restart the booth. Confirm the saved photo still exists, the port is closed, and a new local result omits the QR.
+
+The opt-in `TestLiveWailsLANListener` checks the corresponding HTTP behavior over a real TCP listener with synthetic data. From a shell authorized to change the test host firewall, set `PHOTOBOOTH_LAN_LISTENER_SMOKE=1`, `PHOTOBOOTH_FIREWALL_TEST_INTERFACE`, and `PHOTOBOOTH_FIREWALL_TEST_ADDRESS`, then run `go test -count=1 -v -tags webkit2_41 -run '^TestLiveWailsLANListener$' .` from `apps/desktop-player`. Reserve TCP 8765 for the test. Set `PHOTOBOOTH_LAN_QR_REPORT_DIR` to an existing disposable directory to collect QR PNGs and their expected URL digests for independent decoding. The test uses a separate one-second grant for expiry and verifies regular grants have a 15-minute lifetime. Record its results separately from results on phones.
+
+On 2026-12-17, iPhone Camera and Safari passed the same-Wi-Fi smoke against a Windows booth with a disposable profile. Red and blue QR codes downloaded their own distinct finalized synthetic JPEGs. Safari refused the fourth red download and a separate grant whose 15-minute expiry was already past. The server recorded three red downloads, one blue download and zero for the expired grant. The listener closed and firewall rules returned to baseline. Android acceptance was deferred by the owner and is unverified.

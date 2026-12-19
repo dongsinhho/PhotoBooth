@@ -53,6 +53,14 @@
       ]
     },
     {
+      "path": "github.com/skip2/go-qrcode",
+      "version": "v0.0.0-20200617195104-da1b6568686e",
+      "license": "MIT",
+      "files": [
+        "third_party/licenses/github.com_skip2_go-qrcode-v0.0.0-20200617195104-da1b6568686e-LICENSE"
+      ]
+    },
+    {
       "path": "github.com/wailsapp/go-webview2",
       "version": "v1.0.22",
       "license": "MIT",

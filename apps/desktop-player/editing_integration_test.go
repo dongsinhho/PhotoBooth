@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,13 +15,43 @@ import (
 
 	stationconfig "github.com/dongsinhho/PhotoBooth/internal/booth/config"
 	"github.com/dongsinhho/PhotoBooth/internal/booth/framepackage"
+	"github.com/dongsinhho/PhotoBooth/internal/booth/output"
+	"github.com/dongsinhho/PhotoBooth/internal/booth/render"
 	"github.com/dongsinhho/PhotoBooth/internal/booth/session"
+	"github.com/dongsinhho/PhotoBooth/internal/booth/workflow"
 )
+
+type failingEditingOutput struct{}
+
+func (failingEditingOutput) Dispatch(context.Context, output.Job) (output.DispatchResult, error) {
+	return output.DispatchResult{}, errors.New("injected local output failure")
+}
 
 // TestCustomerEditingFlowWithSecondaryFrameAndCrashRecovery exercises the
 // customer-facing Wails API boundary with real immutable frame packages. The
 // default frame has three slots while the allowed secondary frame has two.
 func TestCustomerEditingFlowWithSecondaryFrameAndCrashRecovery(t *testing.T) {
+	testCustomerEditingFlow(t, 3, "")
+}
+
+func TestPartialTimedEditingFlowWithSecondaryFrameAndCrashRecovery(t *testing.T) {
+	testCustomerEditingFlow(t, 2, "")
+}
+
+func TestPartialTimedEditingOutputRetryAfterRestart(t *testing.T) {
+	testCustomerEditingFlow(t, 2, "restart")
+}
+
+func TestPartialTimedEditingOutputRetrySameSession(t *testing.T) {
+	testCustomerEditingFlow(t, 2, "same")
+}
+
+func TestSingleCaptureRepeatedAcrossFrameAfterRecovery(t *testing.T) {
+	testCustomerEditingFlow(t, 1, "")
+}
+
+func testCustomerEditingFlow(t *testing.T, wantCaptures int, retryOutput string) {
+	t.Helper()
 	dataDir := strings.TrimSpace(os.Getenv("PHOTOBOOTH_ACCEPTANCE_DATA_DIR"))
 	if dataDir == "" {
 		dataDir = t.TempDir()
@@ -109,7 +141,7 @@ func TestCustomerEditingFlowWithSecondaryFrameAndCrashRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatalf("StartDemoPhotoSession: %v", err)
 	}
-	driveTimedPhotoSession(t, customer, started)
+	driveTimedPhotoSessionCount(t, customer, started, wantCaptures)
 
 	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
@@ -145,7 +177,11 @@ func TestCustomerEditingFlowWithSecondaryFrameAndCrashRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetPhotoSessionEditingOptions: %v", err)
 	}
-	if len(options.Captures) != 3 || len(options.Frames) != 2 || options.DefaultFrameID != "three-photo-frame" {
+	wantDefault := "three-photo-frame"
+	if wantCaptures == 2 {
+		wantDefault = "two-photo-frame"
+	}
+	if len(options.Captures) != wantCaptures || len(options.Frames) != 2 || options.DefaultFrameID != wantDefault {
 		t.Fatalf("unexpected customer editing catalog: %+v", options)
 	}
 	frameByID := make(map[string]PhotoEditFrameOption, len(options.Frames))
@@ -168,7 +204,7 @@ func TestCustomerEditingFlowWithSecondaryFrameAndCrashRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ContinueRecoveredPhotoEditing: %v", err)
 	}
-	if restored.State != string(session.Editing) || restored.Captured != 3 || len(restored.CapturePreviews) != 3 {
+	if restored.State != string(session.Editing) || restored.Captured != wantCaptures || len(restored.CapturePreviews) != wantCaptures {
 		t.Fatalf("recovered customer editing state is incomplete: %+v", restored)
 	}
 	recoveredOptions, err := recovered.GetPhotoSessionEditingOptions(restored.ID)
@@ -182,12 +218,19 @@ func TestCustomerEditingFlowWithSecondaryFrameAndCrashRecovery(t *testing.T) {
 
 	recipe := PhotoEditRecipeRequest{
 		SchemaVersion:         session.EditRecipeSchemaVersion,
-		SelectedCaptureIDs:    []string{"capture-01.jpg", "capture-03.jpg"},
+		SelectedCaptureIDs:    []string{"capture-01.jpg", fmt.Sprintf("capture-%02d.jpg", wantCaptures)},
 		FramePackageID:        secondaryFrame.ID,
 		FramePackageVersion:   secondaryFrame.Version,
 		FrameAssetFile:        secondaryFrame.AssetFile,
 		FrameDefinitionSHA256: secondaryFrame.DefinitionSHA256,
 		FrameSlotCount:        secondaryFrame.SlotCount,
+	}
+	if wantCaptures == 2 {
+		duplicate := recipe
+		duplicate.SelectedCaptureIDs = []string{"capture-01.jpg", "capture-01.jpg"}
+		if _, err := recovered.PreviewPhotoSessionEdit(restored.ID, duplicate); err == nil {
+			t.Fatal("repeated capture accepted despite a compatible frame")
+		}
 	}
 	preview, err := recovered.PreviewPhotoSessionEdit(restored.ID, recipe)
 	if err != nil {
@@ -202,11 +245,41 @@ func TestCustomerEditingFlowWithSecondaryFrameAndCrashRecovery(t *testing.T) {
 		return
 	}
 
-	final, err := recovered.ConfirmPhotoSessionEdit(restored.ID, recipe)
+	var final PlayerSession
+	if retryOutput != "" {
+		result, dispatchErr := workflow.FinalizeSessionEdit(context.Background(), customer.workDir, started.ID, recipe.domainRecipe(), render.New(), failingEditingOutput{})
+		if dispatchErr == nil || result.RenderedPath == "" {
+			t.Fatalf("expected rendered session with injected output failure: result=%+v err=%v", result, dispatchErr)
+		}
+		before, readErr := os.ReadFile(result.RenderedPath)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		if retryOutput == "restart" {
+			restarted := NewApp()
+			restarted.playerDataDir = dataDir
+			if _, err := restarted.GetPlayerSettings(); err != nil {
+				t.Fatal(err)
+			}
+			final, err = restarted.RetryRecoveredPhotoOutput(started.ID)
+		} else {
+			recovered.mu.Lock()
+			recovered.player.State = string(session.Failed)
+			recovered.player.RenderedPath = result.RenderedPath
+			recovered.mu.Unlock()
+			final, err = recovered.RetryPhotoOutput(restored.ID)
+		}
+		after, readErr := os.ReadFile(result.RenderedPath)
+		if readErr != nil || !bytes.Equal(before, after) {
+			t.Fatalf("retry changed rendered image: %v", readErr)
+		}
+	} else {
+		final, err = recovered.ConfirmPhotoSessionEdit(restored.ID, recipe)
+	}
 	if err != nil {
 		t.Fatalf("ConfirmPhotoSessionEdit: %v", err)
 	}
-	if final.State != string(session.Completed) || final.OutputPath == "" || final.Captured != 3 {
+	if final.State != string(session.Completed) || final.OutputPath == "" || final.Captured != wantCaptures {
 		t.Fatalf("confirmed editing session did not complete local output: %+v", final)
 	}
 	if info, err := os.Stat(final.OutputPath); err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
@@ -234,7 +307,17 @@ func TestCustomerEditingFlowWithSecondaryFrameAndCrashRecovery(t *testing.T) {
 	if manifest.Phase != session.PhaseOutputFinalized {
 		t.Fatalf("manifest phase=%q, want output finalized", manifest.Phase)
 	}
-	if len(final.CapturePreviews) != 3 {
+	if manifest.ExpectedShots != 3 || manifest.CompletedShots != wantCaptures {
+		t.Fatalf("finalized manifest changed quota or capture count: %+v", manifest)
+	}
+	scan, err := session.InspectRecoveryRoot(customer.workDir)
+	if err != nil {
+		t.Fatalf("inspect finalized recovery: %v", err)
+	}
+	if len(scan.Items) != 1 || scan.Items[0].Status != session.RecoveryFinalized {
+		t.Fatalf("finalized session was not classified safely: %+v", scan.Items)
+	}
+	if len(final.CapturePreviews) != wantCaptures {
 		t.Fatalf("original capture previews were not preserved: %d", len(final.CapturePreviews))
 	}
 	if final.Message == "" {

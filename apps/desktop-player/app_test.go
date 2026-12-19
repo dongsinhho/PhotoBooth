@@ -161,6 +161,11 @@ func TestCameraDisconnectRejectsInvalidTransitions(t *testing.T) {
 }
 
 func TestDemoPhotoSessionRunsCaptureRenderAndLocalSave(t *testing.T) {
+	runDemoLocalSave(t, newDemoLocalSaveApp(t))
+}
+
+func newDemoLocalSaveApp(t *testing.T) *App {
+	t.Helper()
 	app := NewApp()
 	framePath, err := filepath.Abs(filepath.Join("assets", "photo-strip-v1.json"))
 	if err != nil {
@@ -181,11 +186,20 @@ func TestDemoPhotoSessionRunsCaptureRenderAndLocalSave(t *testing.T) {
 	}
 	app.playerCountdown = 0
 	app.playerInterval = 0
+	return app
+}
 
+func runDemoLocalSave(t *testing.T, app *App) {
+	t.Helper()
 	started, err := app.StartDemoPhotoSession()
 	if err != nil {
 		t.Fatalf("StartDemoPhotoSession: %v", err)
 	}
+	finishLocalSave(t, app, started)
+}
+
+func finishLocalSave(t *testing.T, app *App, started PlayerSession) {
+	t.Helper()
 	driveTimedPhotoSession(t, app, started)
 	deadline := time.Now().Add(15 * time.Second)
 	var final PlayerSession
@@ -302,6 +316,7 @@ func TestPlayerSettingsPersistAndReload(t *testing.T) {
 
 	settings.Countdown = "0s"
 	settings.Interval = "250ms"
+	settings.SessionDuration = "90s"
 	saved, err := app.SavePlayerSettings(settings)
 	if err != nil {
 		t.Fatalf("SavePlayerSettings: %v", err)
@@ -316,8 +331,16 @@ func TestPlayerSettingsPersistAndReload(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reload GetPlayerSettings: %v", err)
 	}
-	if reloaded.Countdown != "0s" || reloaded.Interval != "250ms" || reloaded.ShotCount != 3 {
+	if reloaded.Countdown != "0s" || reloaded.Interval != "250ms" || reloaded.SessionDuration != "90s" || reloaded.ShotCount != 3 {
 		t.Fatalf("settings did not persist: %+v", reloaded)
+	}
+	reloaded.SessionDuration = "-1s"
+	if _, err := reloadedApp.SavePlayerSettings(reloaded); err == nil {
+		t.Fatal("negative session duration was accepted")
+	}
+	reloaded.SessionDuration = ""
+	if preserved, err := reloadedApp.SavePlayerSettings(reloaded); err != nil || preserved.SessionDuration != "90s" {
+		t.Fatalf("legacy caller must preserve session duration: %+v, %v", preserved, err)
 	}
 	if reloaded.LoadWarning != "" {
 		t.Fatalf("unexpected warning after reload: %s", reloaded.LoadWarning)
@@ -789,22 +812,8 @@ func seedFailedLocalOutputSession(t *testing.T, app *App, sessionID string) stri
 	if err != nil {
 		t.Fatalf("GetPlayerSettings: %v", err)
 	}
-	sessionDir := filepath.Join(app.workDir, sessionID)
-	captureDir := filepath.Join(sessionDir, "captures")
-	if err := os.MkdirAll(captureDir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	for shot := 1; shot <= settings.ShotCount; shot++ {
-		path := filepath.Join(captureDir, fmt.Sprintf("capture-%02d.jpg", shot))
-		if err := os.WriteFile(path, []byte(fmt.Sprintf("preserved-capture-%d", shot)), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
+	sessionDir, _ := seedInterruptedWailsSession(t, app, sessionID, session.PhaseRendered, settings.ShotCount, true)
 	renderedPath := filepath.Join(sessionDir, "rendered.jpg")
-	renderedBytes := []byte("preserved-rendered-photo")
-	if err := os.WriteFile(renderedPath, renderedBytes, 0o600); err != nil {
-		t.Fatal(err)
-	}
 	previews := make([]string, settings.ShotCount)
 	for i := range previews {
 		previews[i] = "data:image/jpeg;base64,cHJldmlldw=="
@@ -894,7 +903,7 @@ func TestRetryPhotoOutputRequiresAllCapturesAndBlocksConcurrentMutations(t *test
 	app.mu.Lock()
 	app.player.Captured--
 	app.mu.Unlock()
-	if _, err := app.RetryPhotoOutput(sessionID); err == nil || !strings.Contains(err.Error(), "requires all photos to be captured") {
+	if _, err := app.RetryPhotoOutput(sessionID); err == nil || !strings.Contains(err.Error(), "not eligible") {
 		t.Fatalf("incomplete-session retry error=%v", err)
 	}
 

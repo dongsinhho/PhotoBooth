@@ -510,7 +510,8 @@ func (a *App) retryPhotoOutput(sessionID string, recovered *session.RecoveryItem
 	}
 	if recovered != nil {
 		if recovered.SessionID != sessionID || recovered.Status != session.RecoveryOutputPending ||
-			recovered.Manifest == nil || recovered.CompletedShots != recovered.ExpectedShots ||
+			recovered.Manifest == nil || !session.CapturesCompleteForEditing(*recovered.Manifest) ||
+			recovered.CompletedShots != recovered.Manifest.CompletedShots ||
 			recovered.ExpectedShots < 1 {
 			a.mu.Unlock()
 			return PlayerSession{}, errors.New("the recovered session is no longer eligible for local-output retry")
@@ -526,8 +527,8 @@ func (a *App) retryPhotoOutput(sessionID string, recovered *session.RecoveryItem
 			return PlayerSession{}, fmt.Errorf("generate customer session token: %w", tokenErr)
 		}
 		a.player = PlayerSession{
-			ID: sessionID, CustomerToken: customerToken, State: string(session.Failed), Captured: recovered.ExpectedShots,
-			Total: recovered.ExpectedShots, Message: "All photos were captured and rendered. Retrying only the preserved local output…",
+			ID: sessionID, CustomerToken: customerToken, State: string(session.Failed), Captured: recovered.CompletedShots,
+			Total: recovered.ExpectedShots, Message: "Your photos were rendered. Retrying only the preserved local output…",
 			ErrorMessage: "Recovered after application restart", RenderedPath: recovered.RenderedPath,
 			PreviewDataURL: recoveredRenderedPreview, CapturePreviews: recoveredPreviews,
 			CameraMode: "Recovered session", DemoMode: recovered.Manifest.DemoMode,
@@ -546,10 +547,12 @@ func (a *App) retryPhotoOutput(sessionID string, recovered *session.RecoveryItem
 			a.mu.Unlock()
 			return PlayerSession{}, fmt.Errorf("cannot retry local output for session state %q", state)
 		}
-		if a.player.Total < 1 || a.player.Captured != a.player.Total {
-			captured, total := a.player.Captured, a.player.Total
+		manifest, manifestErr := session.ReadManifest(filepath.Join(a.workDir, sessionID))
+		if manifestErr != nil || manifest.Phase != session.PhaseRendered ||
+			!session.CapturesCompleteForEditing(manifest) || manifest.CompletedShots != a.player.Captured ||
+			manifest.ExpectedShots != a.player.Total {
 			a.mu.Unlock()
-			return PlayerSession{}, fmt.Errorf("local output retry requires all photos to be captured (captured %d of %d)", captured, total)
+			return PlayerSession{}, errors.New("the preserved session is not eligible for local output retry")
 		}
 		expectedRendered := filepath.Join(a.workDir, sessionID, "rendered.jpg")
 		if strings.TrimSpace(a.workDir) == "" || strings.TrimSpace(a.player.RenderedPath) == "" ||
@@ -563,7 +566,7 @@ func (a *App) retryPhotoOutput(sessionID string, recovered *session.RecoveryItem
 	a.player.OutputRetrying = true
 	a.player.Message = "Retrying the local save from the preserved rendered image…"
 	a.player.ErrorMessage = ""
-	sessionsRoot, outputRoot, captureCount := a.workDir, a.outputDir, a.player.Total
+	sessionsRoot, outputRoot, captureCount := a.workDir, a.outputDir, a.player.Captured
 	ctx, cancel := context.WithTimeout(a.playerBaseContext(), 2*time.Minute)
 	snapshot := clonePlayerSession(a.player)
 	a.mu.Unlock()
@@ -706,8 +709,15 @@ func (a *App) finalizedPhotoPath(sessionID string) (string, error) {
 	if err := a.preparePlayerPaths(); err != nil {
 		return "", err
 	}
-	path := filepath.Join(a.outputDir, sessionID, "photo.jpg")
-	if err := stationconfig.ValidateStorageChild(a.outputDir, filepath.Dir(path)); err != nil {
+	a.mu.Lock()
+	outputRoot := a.outputDir
+	a.mu.Unlock()
+	return finalizedPhotoPathAt(outputRoot, sessionID)
+}
+
+func finalizedPhotoPathAt(outputRoot, sessionID string) (string, error) {
+	path := filepath.Join(outputRoot, sessionID, "photo.jpg")
+	if err := stationconfig.ValidateStorageChild(outputRoot, filepath.Dir(path)); err != nil {
 		return "", fmt.Errorf("validate finalized photo session: %w", err)
 	}
 	info, err := os.Lstat(path)
@@ -767,7 +777,9 @@ func (a *App) runPhotoSession(ctx context.Context, sessionID string, resumeCount
 			provider = newSessionPreviewProvider(newConfiguredCameraProvider(runConfig.stationConfig, func(event recovery.Event) {
 				a.handleRecoveryEvent(sessionID, event)
 			}), func(frame sessionCameraPreviewFrame) {
-				if a.ctx != nil {
+				if a.publishSessionPreview != nil {
+					a.publishSessionPreview(frame)
+				} else if a.ctx != nil {
 					wailsruntime.EventsEmit(a.ctx, sessionCameraPreviewEventName, frame)
 				}
 			})

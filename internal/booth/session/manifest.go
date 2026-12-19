@@ -296,17 +296,10 @@ func ValidateManifest(m Manifest) error {
 	if m.Phase == PhasePreflight && m.CompletedShots != 0 {
 		return errors.New("preflight manifest cannot contain completed captures")
 	}
-	if m.Phase == PhaseRendered && m.CompletedShots != m.ExpectedShots {
-		return errors.New("rendered manifest must contain every expected capture")
-	}
 	if m.Phase == PhaseEditing {
-		partialTimedEditing := m.PhotoSession != nil &&
-			m.PhotoSession.Status == PhotoSessionFinalized &&
-			m.CompletedShots > 0 && m.CompletedShots < m.ExpectedShots &&
-			m.PhotoSession.SuccessfulStillPhotos == m.CompletedShots
 		if m.Version != ModularManifestVersion || m.ProfileSnapshot == nil ||
 			!m.ProfileSnapshot.Modules.OutputEditing.Enabled ||
-			(m.CompletedShots != m.ExpectedShots && !partialTimedEditing) {
+			!CapturesCompleteForEditing(m) {
 			return errors.New("editing phase requires output editing and either every expected capture or a finalized timed session with at least one successful capture")
 		}
 		if !m.RenderedAt.IsZero() || !m.OutputFinalizedAt.IsZero() || m.OutputPath != "" {
@@ -319,7 +312,7 @@ func ValidateManifest(m Manifest) error {
 		}
 	}
 	if m.Phase == PhaseRendered || m.Phase == PhaseOutputFinalized {
-		if m.CompletedShots != m.ExpectedShots || m.RenderedAt.IsZero() ||
+		if !CapturesCompleteForEditing(m) || m.RenderedAt.IsZero() ||
 			m.RenderedAt.Before(m.CreatedAt) || m.RenderedAt.After(m.UpdatedAt) {
 			return errors.New("rendered manifest requires all captures and a valid rendered timestamp")
 		}
@@ -974,23 +967,19 @@ func inspectSessionDirectory(item *RecoveryItem) {
 		}
 		item.Status = RecoveryResumeAvailable
 	case PhaseEditing:
-		partialTimedEditing := m.PhotoSession != nil &&
-			m.PhotoSession.Status == PhotoSessionFinalized &&
-			m.CompletedShots > 0 && m.CompletedShots < m.ExpectedShots &&
-			m.PhotoSession.SuccessfulStillPhotos == actualCaptures
-		if (actualCaptures != m.ExpectedShots && !partialTimedEditing) || hasRendered {
+		if actualCaptures != m.CompletedShots || !CapturesCompleteForEditing(*m) || hasRendered {
 			item.Reason = "Editing phase does not match the preserved captures or an unexpected rendered file exists. The session is available for inspection only."
 			return
 		}
 		item.Status = RecoveryEditingPending
 	case PhaseRendered:
-		if actualCaptures != m.ExpectedShots || !hasRendered {
+		if actualCaptures != m.CompletedShots || !CapturesCompleteForEditing(*m) || !hasRendered {
 			item.Reason = "Rendered phase does not match the preserved captures/rendered file. The session is available for inspection only."
 			return
 		}
 		item.Status = RecoveryOutputPending
 	case PhaseOutputFinalized:
-		if actualCaptures != m.ExpectedShots || !hasRendered {
+		if actualCaptures != m.CompletedShots || !CapturesCompleteForEditing(*m) || !hasRendered {
 			item.Reason = "Output-finalized phase does not match the preserved session files. The session is available for inspection only."
 			return
 		}

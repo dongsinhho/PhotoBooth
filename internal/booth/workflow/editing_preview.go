@@ -63,8 +63,9 @@ func PreviewSessionEdit(ctx context.Context, sessionsRoot, sessionID string, req
 	if manifest.Phase != session.PhaseEditing && manifest.Phase != session.PhaseRendered && manifest.Phase != session.PhaseOutputFinalized {
 		return result, fmt.Errorf("edit preview requires a completed capture session; current phase is %q", manifest.Phase)
 	}
-	if manifest.Phase == session.PhaseEditing && manifest.EditRecipe != nil {
-		return result, errors.New("an edit recipe has already been confirmed; resume confirmation instead of changing the selection")
+	if manifest.Phase == session.PhaseEditing && manifest.EditRecipe != nil &&
+		!session.SameEditRecipeSelection(*manifest.EditRecipe, requested) {
+		return result, errors.New("an edit recipe has already been confirmed; only the same selection can be previewed")
 	}
 	editingPolicy := manifest.ProfileSnapshot.Modules.OutputEditing
 	if !editingPolicy.Enabled {
