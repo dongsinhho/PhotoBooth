@@ -1949,3 +1949,75 @@ The next independent preparation is the Cloud identity foundation's real Postgre
 
 - Sections 78 and 81–96 supersede older continuation notes and Git status. F3 remains paused with the acceptance gates in section 78 outstanding. The next independent preparation is real PostgreSQL integration testing for the existing cloud identity foundation (ADR 0041); unit tests alone do not establish database behavior.
 - The current checkpoint includes the LAN, recovery and UI work listed by Git. See the actual branch and commit for Git status rather than the historical entries above. No physical touchscreen or printer acceptance or production signing is claimed.
+
+## 98. PostgreSQL identity integration checkpoint
+
+- Added opt-in `TestPostgresIdentityIsolation`, using a unique temporary schema in an explicitly supplied disposable PostgreSQL database. It verifies migrations twice, two-tenant store/station-list isolation, duplicate-provision rollback, and two concurrent pairing attempts yielding one station.
+- Full `go test -count=1 -v ./internal/cloudservice` passed against PostgreSQL 16 in a temporary Docker container on the owner's Raspberry Pi via an SSH tunnel. The container and tunnel were stopped afterward. No existing service or database was modified. This covers selected integration scenarios, not the complete identity security and operations acceptance. No credentials were recorded in the repository.
+- Next: extend real-database identity coverage, including other failure/revocation paths and deployment/backup acceptance. F3 remains paused per section 78.
+
+## 99. PostgreSQL station authentication and revocation
+
+- Extended the disposable PostgreSQL integration test to exercise station challenge/sign-in, rejection of a reused challenge, cross-tenant revocation rejection, immediate invalidation of an existing station session after owner revocation, refusal of new challenges for the revoked station, and account logout invalidating its session.
+- Full `go test -count=1 -v ./internal/cloudservice` passed against a fresh PostgreSQL 16 container on the Raspberry Pi. The container and tunnel were stopped. This does not establish full security, operational or backup/restore acceptance.
+
+## 100. PostgreSQL concurrency and expiry checkpoint
+
+- F3 remains paused and cloud feature delivery remains gated by F1–F3 acceptance. Continued only independent verification of the existing dormant identity foundation.
+- Extended the opt-in PostgreSQL integration test: concurrent bootstrap accepts exactly one request; cross-tenant pairing and station-list access return 404; a logged-in account with an expired database session is rejected. Existing migration, pairing concurrency, rollback and revocation checks remain included.
+- On an isolated PostgreSQL 16 Docker instance on the owner's Raspberry Pi, `go test -count=3 -v ./internal/cloudservice -run '^TestPostgresIdentityIsolation$'` passed all three runs and `go test -count=1 ./internal/cloudservice` passed. The temporary container and SSH tunnel were stopped. This is not a complete security review, production deployment, recovery or backup/restore acceptance.
+
+## 101. PostgreSQL enrollment lifecycle checkpoint
+
+- The opt-in real-database identity integration test now also covers wrong poll secret and pairing code, pending and paired polling, expiry of the paired poll window, and an expired pending enrollment that cannot pair or create another station. Expiry is induced by updating timestamps in the disposable test schema; it is not a wall-clock timeout test.
+- Three consecutive test runs and the full cloudservice suite passed against an isolated PostgreSQL 16 container on the Raspberry Pi. The container and SSH tunnel were stopped. F3 and cloud feature rollout retain the gates documented in section 78 and the modular plan; backup/restore and broader failure scenarios remain open.
+
+## 102. PostgreSQL failure and synthetic backup/restore checkpoint
+
+- PostgreSQL integration test additionally checks wrong account password, invalid station proof, expired station session, and readiness after closing the database handle (liveness remains healthy). Expiry is simulated via a timestamp update; a closed Go handle is not a network outage test.
+- On the owner's Raspberry Pi, a disposable PostgreSQL 16 Docker container hosted separate source and restore databases. Applied the two repository migration SQL files to the source, manually populated migration records and synthetic tenant/store/station/account rows, used `pg_dump -Fc` followed by `pg_restore --exit-on-error` into the second database, and verified the migration records and all four related rows. An invalid restored store insert failed its tenant foreign key and left no row. The dump was in the container's temporary filesystem and was removed with the container; the tunnel was stopped.
+- Full `go test -count=1 ./internal/cloudservice` passed with real PostgreSQL. This is a same-container synthetic logical dump/restore smoke, not a production backup procedure: encryption, separate durable storage, role/privilege restoration, actual service recovery, media and disaster recovery remain untested. Cloud deployment remains gated by the plan.
+
+## 103. Actual PostgreSQL interruption and readiness recovery
+
+- Built `cmd/cloud-service` on Windows and connected it through a loopback SSH tunnel to a disposable PostgreSQL 16 Docker container on the owner's Raspberry Pi. Initial GET `/readyz` returned 200. Pausing that container caused `/healthz` to return 200 and `/readyz` to return 503; after unpausing, `/readyz` returned 200 again without restarting the service. Both applied migration records remained present. No account/session transaction was exercised across the interruption.
+- Stopped the temporary cloud process, database container and SSH tunnel and removed the temporary executable. This is one pause/unpause recovery check, not evidence for network-partition recovery, database crash/power loss, data durability, production deployment, or backup/restore acceptance. F3 and cloud feature work remain gated by the existing plan.
+
+## 104. Database connection loss and volume recovery checkpoint
+
+- Built the local cloud-service process and connected through an SSH tunnel to a disposable PostgreSQL 16 container on Raspberry Pi with its own named Docker volume. After migrations, inserted a synthetic tenant and store and confirmed readiness 200.
+- Terminating the tunnel caused health 200/readiness 503; recreating it restored readiness 200 without restarting the cloud process. This tests tunnel loss, not every LAN partition or packet-loss mode.
+- Sent SIGKILL to the database container; health remained 200 and readiness became 503. Removed that container, started a new PostgreSQL 16 container attached to the same named volume and host port, and observed readiness return to 200. PostgreSQL logs reported interrupted shutdown and automatic recovery; both migration records and the previously committed synthetic store remained present.
+- Stopped the test process and removed the test container, its dedicated volume, tunnel and temporary executable. No in-flight transaction, host power failure, independent backup, damaged volume, or production data was tested. F3 and cloud rollout remain gated by the plan.
+
+## 105. In-flight transaction and separate-volume backup recovery
+
+- On the owner's Raspberry Pi, created dedicated disposable PostgreSQL 16 data and backup Docker volumes and applied the repository migration SQL. Inserted one committed synthetic tenant, then started a second transaction that inserted another tenant and waited in `pg_sleep`. `pg_stat_activity` confirmed one matching transaction in `PgSleep` before SIGKILL of the database container. After restarting PostgreSQL, the committed tenant remained and the uncommitted tenant was absent; the interrupted psql process exited 137.
+- Created a custom-format logical `pg_dump` containing synthetic data and migration records on the separate backup volume. Stopped and removed the source container and source data volume. Restored the dump with `pg_restore --exit-on-error` into a fresh PostgreSQL 16 container mounting the backup volume read-only. Both migration records, the committed tenant and its synthetic store survived; the uncommitted tenant was absent, and an invalid foreign-key insert was rejected. Removed all dedicated test containers and volumes afterward.
+- Backup and data volumes were logically separate but on the same Raspberry Pi; this is not off-host storage, encrypted backup, host power-loss testing, live application transaction retry, role/privilege restore, media restore, or production disaster-recovery acceptance. Cloud rollout and F3 remain gated by the plan.
+
+## 106. Encrypted fixture backup, roles and login recovery
+
+- On Raspberry Pi, streamed synthetic PostgreSQL 16 data and a `pg_dumpall --roles-only --no-role-passwords` export into separate GnuPG symmetric AES-256 encrypted files using a random test-only passphrase file. Decrypted streams into a fresh PostgreSQL container (roles first, then data). Restored migration records and a synthetic read-only login role; it could SELECT its granted stores table and was denied INSERT. Role passwords, complete production grants, external/off-host storage and key-management/recovery were not tested. The test key and encrypted files were removed. GnuPG initialized the Raspberry user’s default `~/.gnupg` directory during the test; it was left intact.
+- Discovered login returned 401 when PostgreSQL was inaccessible. Login now returns generic 503 for database query errors while preserving 401 for missing account or wrong password. On the actual cloud-service process, severing the tunnel produced 503; after reconnection a manually retried login succeeded with 200. No automatic retry or retry safety for non-idempotent writes is claimed. PostgreSQL-backed cloudservice tests passed including a closed-handle regression, and the temporary containers, tunnel and executable were removed. Cloud rollout remains gated by the plan.
+
+## 107. F2 export concurrency checkpoint
+
+- Plan review: F3 remains paused at the owner's direction; cloud feature rollout remains gated by local/export/LAN acceptance. F2 operator-export cancellation, collision UI and removable-media checks remain open, even though its Windows happy path was owner-confirmed.
+- Added a Windows-exercised backend regression for two concurrent exports to the same destination: exactly one succeeds and one reports an existing destination, output is one complete source, both sources remain unchanged, and no partial export remains. The regression passed 20 consecutive runs; the full output package and desktop export/list tests passed once on Windows.
+- This does not establish Wails native-dialog cancellation/collision behavior, FAT/exFAT removable-media behavior, physical unplug/failure, native Ubuntu acceptance or printer acceptance. No Wails dialog was exercised in this checkpoint. Cloud and LAN were not enabled.
+
+## 108. F1–F3 review and Windows revalidation
+
+- At the owner's request, reviewed F1–F3 and resumed the feasible Windows F3 checks. Root `go test -count=1 -timeout 5m ./...`, desktop `go test -count=1 -timeout 5m ./...`, both modules' `go vet ./...`, and three frontend operator-draft tests passed. Opt-in hardware/firewall tests are not covered by default suites.
+- On Windows Wi-Fi 192.168.1.11, `TestLiveWailsLANCrashRecovery` passed with a forced child exit and exact-scope firewall/listener recovery. `TestLiveWailsLANListener` passed two synthetic sessions, per-session five-download limits, a short simulated test grant expiry and local-only restart. Separate Raspberry LAN client downloaded the correct synthetic JPEG three times with matching SHA-256; the fourth request returned 404. These tests exercise Wails App bindings, not a visible Wails window. No matching PhotoBooth firewall rule or TCP 8765 listener remained afterward.
+- Windows inventory showed no removable logical drive; only WSL Ubuntu was available, not a native Ubuntu desktop. Consequently removable FAT/exFAT, unplug, native Ubuntu polkit/UFW and physical printer acceptance remain open. F1 actual disk exhaustion and host power loss remain open.
+- F2 Wails native-dialog cancellation/collision review is in progress using a disposable source snapshot and copied test profile at `%TEMP%\PhotoBoothF2Harness-b20bfb7f3d264cc990375785e67514b3`; it contains a disposable PIN and camera imagery. Windows refused Orca's foreground request, and the owner was asked to bring its window forward. Do not treat the dialog checks as passed until observed.
+
+## 109. F2 native dialog and F3 Windows revalidation
+
+- On an isolated Wails source snapshot/profile copied from the disposable operator test, the real Windows Save dialog was cancelled with Escape and returned to Operator Mode. In a collision test the native dialog offered Replace; after accepting that native prompt, PhotoBooth refused to overwrite. The source JPEG and pre-existing destination SHA-256 values were unchanged and no export partial remained in the destination directory.
+- Added Operator Export guidance that a new filename is required even when the system dialog offers replacement. Rebuilt the isolated Wails harness and observed that guidance in Operator Mode, then repeated cancel and collision checks. The normal Windows Wails build also passed. The harness runs windowed with a hardcoded disposable profile; it is not fullscreen kiosk or removable-media acceptance.
+- Re-ran the full root and desktop Go suites and vet; all passed. Live Windows Wails-binding firewall crash recovery and LAN listener tests passed. A separate Raspberry client downloaded the expected synthetic JPEG three times with matching digest, and the fourth request returned 404. No matching test firewall rule or port 8765 listener remained.
+- No removable logical drive or native Ubuntu desktop was available. Actual disk exhaustion, power loss, removable FAT/exFAT, unplug/failure, physical printer and native Ubuntu desktop/polkit/UFW remain unverified. Windows live LAN testing here used isolated profiles and did not run a visible Wails window. Android remains deferred.
+- The Wails harness process was closed. Automatic policy rejected recursive removal of `%TEMP%\PhotoBoothF2Harness-b20bfb7f3d264cc990375785e67514b3` even after the exact path was checked; it remains and includes a copied disposable test profile with camera imagery and a test PIN. Do not commit it. The rejection did not provide further details.

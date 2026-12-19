@@ -268,7 +268,7 @@ root.innerHTML = `
               <strong id="export-title">Export saved photos</strong>
               <button id="refresh-export-list" class="secondary-button" type="button">Refresh</button>
             </div>
-            <p class="recovery-panel-note">Copy an already-saved JPEG to another folder or removable drive. Export never changes the local session or overwrites an existing file.</p>
+            <p class="recovery-panel-note">Copy an already-saved JPEG to another folder or removable drive. Choose a new filename: export never overwrites an existing file, even if the system dialog offers to replace it. The local session stays unchanged.</p>
             <div id="export-list" class="recovery-list"></div>
           </section>
           <section id="recovery-panel" class="recovery-panel hidden" aria-live="polite" aria-labelledby="recovery-title">

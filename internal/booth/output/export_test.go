@@ -77,3 +77,52 @@ func TestExportJPEGRejectsSourceAliasAndInvalidInputs(t *testing.T) {
 		t.Fatalf("cancelled export unexpectedly exists: %v", err)
 	}
 }
+
+func TestExportJPEGConcurrentDestinationPublishesOneCompleteFile(t *testing.T) {
+	root := t.TempDir()
+	destination := filepath.Join(root, "export.jpg")
+	payloads := [][]byte{[]byte("first finalized photo"), []byte("second finalized photo")}
+	sources := []string{filepath.Join(root, "first.jpg"), filepath.Join(root, "second.jpg")}
+	for i := range sources {
+		if err := os.WriteFile(sources[i], payloads[i], 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start := make(chan struct{})
+	errs := make(chan error, len(sources))
+	for _, source := range sources {
+		go func(path string) { <-start; _, err := ExportJPEG(context.Background(), path, destination); errs <- err }(source)
+	}
+	close(start)
+	successes, collisions := 0, 0
+	for range sources {
+		err := <-errs
+		if err == nil {
+			successes++
+		} else if errors.Is(err, os.ErrExist) {
+			collisions++
+		} else {
+			t.Fatalf("unexpected export error: %v", err)
+		}
+	}
+	if successes != 1 || collisions != 1 {
+		t.Fatalf("successes=%d collisions=%d", successes, collisions)
+	}
+	got, err := os.ReadFile(destination)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(payloads[0]) && string(got) != string(payloads[1]) {
+		t.Fatalf("destination is not a complete source: %q", got)
+	}
+	for i, source := range sources {
+		got, err := os.ReadFile(source)
+		if err != nil || string(got) != string(payloads[i]) {
+			t.Fatalf("source changed: %s: %v", source, err)
+		}
+	}
+	partials, err := filepath.Glob(filepath.Join(root, ".photobooth-export-*.partial"))
+	if err != nil || len(partials) != 0 {
+		t.Fatalf("temporary exports remain: %v, %v", partials, err)
+	}
+}

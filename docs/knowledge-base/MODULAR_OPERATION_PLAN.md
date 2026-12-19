@@ -1122,3 +1122,21 @@ Participating processes hold OS coordination leases. Both Windows and Linux use 
 ### Resolved: timed session with too few photos for every enabled frame
 
 On Windows Wails with a B525, a timed session expired with one committed capture while the station offered only two- and three-slot frames. The editor opened without a way to finish. The owner subsequently approved repeating captures when no enabled frame fits. The editor identifies this behavior, and the immutable recipe records the repeated capture per slot; see [ADR 0042](../adr/0042-repeat-captures-for-unfillable-frames.md).
+
+## 61. Dormant cloud identity integration-test checkpoint
+
+Cloud feature delivery remains paused under the Local Save/Export/LAN sequence above. The existing dormant identity foundation now has opt-in PostgreSQL 16 integration coverage for repeated migrations, tenant isolation, provisioning rollback, concurrent one-time bootstrap and station pairing, account expiration/logout and station revocation. Three consecutive runs of the integration test and the complete cloudservice test suite passed against an isolated Raspberry Pi Docker container. This is partial evidence, not approval to deploy cloud or close remaining identity, operations and backup/restore gates. See ADR 0041 and handoff sections 98–100.
+
+## 62. F2 export collision concurrency checkpoint
+
+On Windows, a backend regression exercised two exports racing for the same destination: one complete export was published, the other received an existing-destination error, both sources remained unchanged, and no partial file remained. The regression passed 20 iterations; the output package and desktop export/list tests passed. This does not close native Wails dialog/cancellation, removable-media, unplug/failure or Ubuntu FAT/exFAT acceptance. F3 remains paused and cloud feature rollout remains gated as recorded above and in the latest handoff.
+
+## 63. F1–F3 review and Windows revalidation
+
+At the owner's request, F1–F3 were reviewed and feasible Windows checks rerun. Root/desktop test suites and vet passed. The live Wails-binding LAN crash-recovery and listener tests passed, including synthetic-session grant isolation, configured download quota, short test expiry and return to local-only. A separate Raspberry client downloaded the expected JPEG three times and received 404 on the fourth; the test listener and firewall rule were removed. These checks did not exercise a Wails window. No removable Windows drive or native Ubuntu desktop was available, and F2 native-dialog cancellation/collision remains in progress. F1 physical disk exhaustion/power loss, removable media/unplug, native Ubuntu/polkit, physical printer and broader acceptance remain open. See handoff section 108.
+
+## 64. F2 Windows dialog and F3 revalidation
+
+An isolated windowed Wails harness exercised native Save dialog cancellation and a name collision on Windows. The system offered to replace the existing test file; after confirmation, the application refused overwrite, preserved both source and destination hashes and left no partial export. Operator guidance now explains that a new filename is required even if the system offers replacement. The updated guidance was observed in the harness, and the regular Windows Wails build passed. This is not removable-media or fullscreen kiosk acceptance.
+
+Root and desktop tests/vet passed. Windows Wails-binding LAN listener and forced-exit recovery tests passed, and a separate Raspberry client received the correct synthetic JPEG three times followed by 404. Test firewall and listener cleanup was verified. Removable FAT/exFAT and unplug, native Ubuntu desktop/polkit/UFW, printer interaction, disk exhaustion and power-loss acceptance remain open. See handoff section 109.

@@ -257,6 +257,10 @@ func (a *identityAPI) login(w http.ResponseWriter, r *http.Request) {
 	var p accountPrincipal
 	var passwordHash []byte
 	err := a.db.QueryRowContext(r.Context(), `SELECT id,tenant_id,email,role,password_hash FROM accounts WHERE LOWER(email)=LOWER($1)`, strings.TrimSpace(in.Email)).Scan(&p.ID, &p.TenantID, &p.Email, &p.Role, &passwordHash)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		writeJSON(w, http.StatusServiceUnavailable, errorBody("service_unavailable"))
+		return
+	}
 	if err != nil || !verifyPassword(in.Password, passwordHash) {
 		writeJSON(w, http.StatusUnauthorized, errorBody("invalid_credentials"))
 		return
