@@ -2021,3 +2021,29 @@ The next independent preparation is the Cloud identity foundation's real Postgre
 - Re-ran the full root and desktop Go suites and vet; all passed. Live Windows Wails-binding firewall crash recovery and LAN listener tests passed. A separate Raspberry client downloaded the expected synthetic JPEG three times with matching digest, and the fourth request returned 404. No matching test firewall rule or port 8765 listener remained.
 - No removable logical drive or native Ubuntu desktop was available. Actual disk exhaustion, power loss, removable FAT/exFAT, unplug/failure, physical printer and native Ubuntu desktop/polkit/UFW remain unverified. Windows live LAN testing here used isolated profiles and did not run a visible Wails window. Android remains deferred.
 - The Wails harness process was closed. Automatic policy rejected recursive removal of `%TEMP%\PhotoBoothF2Harness-b20bfb7f3d264cc990375785e67514b3` even after the exact path was checked; it remains and includes a copied disposable test profile with camera imagery and a test PIN. Do not commit it. The rejection did not provide further details.
+
+## 110. Real ENOSPC and retry on an isolated Linux filesystem
+
+- After checkpoint b123424 was pushed, added opt-in Linux `TestLocalSaveRealDiskFullAndRetry`. It requires an empty dedicated 2 MiB tmpfs and checks filesystem type/size before filling it. With a synthetic filler and source outside the mount, Local Save received real ENOSPC, published no partial result and preserved the source. After freeing the filler, retrying the same source succeeded and its bytes matched.
+- Ran the test twice inside a private mount namespace on WSL Ubuntu 26.04; the first test passed but its shell wrapper returned an extra CRLF error, and the corrected run passed with exit 0. The complete Linux output test binary and Windows `go test -count=1 ./internal/booth/output` also passed. Temporary mount namespaces and test binary were removed.
+- This does not close Windows actual disk-full, native Ubuntu 24.04, quota, removable media, unplug or power-loss acceptance. Wails harness cleanup remains blocked as described in section 109. Cloud rollout remains gated by the plan.
+
+## 111. F2 actual ENOSPC and export retry
+
+- Added `TestExportJPEGRealDiskFullAndRetry` to the opt-in Linux tmpfs regression, sharing the empty 2 MiB tmpfs guard with the F1 test. It forces a real ENOSPC while writing the temporary export, verifies the final destination and partial file are absent and the local source remains unchanged, frees the synthetic filler, then retries and compares the complete output with the same source.
+- The F2 test and the refactored F1 test both passed in separate private mount namespaces on WSL Ubuntu 26.04. The normal Linux output test binary, Windows output package tests, and Linux-targeted vet passed. Temporary mounts and the test binary were removed. This is not Windows full-disk, native Ubuntu 24.04, physical removable media, unplug, or UI failure-recovery acceptance.
+
+## 112. F2 unavailable destination retry
+
+- Added a Windows-run backend regression for an export destination directory unavailable before export starts. Export fails without changing the source or creating the destination; after the directory is created, retry produces the exact source bytes. `go test -count=1 ./internal/booth/output`, `go vet ./internal/booth/output` and `git diff --check` passed.
+- This is a missing-directory simulation, not a physical device removal during a write or Wails UI acceptance. The F1/F2 real ENOSPC tests and their documentation from sections 110–111 remain uncommitted, as does this regression. Physical removable media, Windows actual disk full, native Ubuntu and power-loss gates remain open.
+
+## 113. F1–F3 regression review
+
+- Re-ran `go test -count=3 -timeout 3m ./internal/booth/output ./internal/booth/retention ./internal/booth/delivery` and desktop `go test -count=3 -timeout 3m -run 'TestRetention|TestExport|TestListExportable|TestGuestPhotoDownload' .` on Windows; both passed. Built Windows Wails with `run-photobooth.ps1 -NoLaunch` successfully. Opt-in physical and live firewall tests were not part of these runs.
+- Existing ENOSPC test code and the unavailable-destination regression remain uncommitted. Hardware-removal during transfer, Windows real disk exhaustion, host power loss, native Ubuntu desktop/polkit/UFW and physical printer acceptance remain open; do not infer them from these repeated software tests.
+
+## 114. F4 and cloud feasibility review
+
+- Windows lists DS-RX1 with `Photobooth-port` identified as a Multi file port; this is a virtual queue, not proof of a physical printer. No print job was sent. Five runs of the durable-printer, local-save independence on printer failure, and local retry test group passed on Windows. These use controlled test doubles/fixtures and do not establish physical printer/media acceptance.
+- The cloudservice unit suite passed with no PostgreSQL URL set; the opt-in PostgreSQL integration test was skipped in this run. Earlier real PostgreSQL/backup results remain scoped as in sections 98–106. Cloud deployment and media feature work remain subject to the Local Save/Export/LAN gates in the modular plan. Remaining F1–F3 ENOSPC/export test changes are uncommitted.

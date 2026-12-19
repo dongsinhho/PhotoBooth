@@ -126,3 +126,32 @@ func TestExportJPEGConcurrentDestinationPublishesOneCompleteFile(t *testing.T) {
 		t.Fatalf("temporary exports remain: %v, %v", partials, err)
 	}
 }
+
+func TestExportJPEGUnavailableDestinationCanBeRetried(t *testing.T) {
+	root := t.TempDir()
+	source := filepath.Join(root, "source.jpg")
+	payload := []byte("unchanged finalized photo")
+	if err := os.WriteFile(source, payload, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, "unavailable")
+	destination := filepath.Join(dir, "export.jpg")
+	if _, err := ExportJPEG(context.Background(), source, destination); err == nil {
+		t.Fatal("expected unavailable destination to fail")
+	}
+	if got, err := os.ReadFile(source); err != nil || string(got) != string(payload) {
+		t.Fatalf("source changed: %v", err)
+	}
+	if _, err := os.Stat(destination); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("unexpected destination: %v", err)
+	}
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ExportJPEG(context.Background(), source, destination); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+	if got, err := os.ReadFile(destination); err != nil || string(got) != string(payload) {
+		t.Fatalf("retry output mismatch: %v", err)
+	}
+}

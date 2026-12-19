@@ -71,3 +71,13 @@ Tests inject synthetic disk-full errors at directory creation, temp-file creatio
 Shared retry tests verify success, no-overwrite, concurrent calls, incomplete captures, invalid ID, overlapping roots, symlink rejection and cancellation. Wails tests verify the UI-facing API's session/state guards and save-only behavior. Root and nested Wails test/vet suites, Vite production build and Windows Wails build passed on 2026-10-31. A Windows UI Automation smoke also passed against the built Wails app: the harness used an isolated PHOTOBOOTH_DATA_DIR, captured three synthetic images, introduced a per-session output-path obstruction after session creation, waited for the rendered failure state and Retry local save button, removed only the obstruction, invoked retry through UI Automation, then verified the same session completed and the final photo SHA-256 matched rendered.jpg. It also verified all three captures and rendered source remained, and the retry button was no longer enabled. The disposable profile/session was removed afterward.
 
 No real disk was filled to trigger ERROR_DISK_FULL/ENOSPC and no physical camera was used in this output-retry UI smoke. This is a controlled filesystem-path failure plus an actual operator-button automation test, not a physical disk-exhaustion test.
+
+### Real ENOSPC regression on an isolated Linux tmpfs
+
+`TestLocalSaveRealDiskFullAndRetry` is opt-in. It requires `PHOTOBOOTH_DISKFULL_TEST_ROOT` to be an empty, dedicated 2 MiB tmpfs; the test rejects other filesystem types or sizes. It fills the tmpfs with a synthetic filler, confirms a real ENOSPC during Local Save leaves the source unchanged and no final/partial output, then removes the filler and retries the same source. Run only in a disposable private mount namespace, never on a booth data volume.
+
+The test passed in a private mount namespace under WSL Ubuntu 26.04 using a cross-compiled Linux test binary. This is not native Ubuntu 24.04, Windows disk-full, physical drive, quota, or power-loss acceptance.
+
+The same isolated tmpfs guard is used by `TestExportJPEGRealDiskFullAndRetry`. It verifies that an actual ENOSPC during Export does not publish a destination or leave a partial file, preserves the source, and permits a byte-identical retry after space is freed. It passed in WSL Ubuntu 26.04; this is not physical removable-media, unplug, or Windows/native Ubuntu 24.04 acceptance.
+
+Run the two opt-in tests separately with a fresh empty tmpfs for each; their successful outputs occupy the small filesystem until its namespace is torn down.
