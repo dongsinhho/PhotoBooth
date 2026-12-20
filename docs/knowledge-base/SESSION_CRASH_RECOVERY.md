@@ -1,5 +1,9 @@
 # Local session crash/restart recovery
 
+## Timed sessions ended before the photo quota
+
+For a version-4 timed session with output editing enabled, a finalized session may contain fewer committed captures than its original quota. Editing, rendering, local save and recovery retain both counts: the quota is not rewritten, and only the sequential, verified committed captures are used. A compatible frame must be completely filled by the chosen captures. Recovery requires finalized timed metadata with a matching successful-capture count; inconsistent or incomplete records remain inspection-only. A rendered partial session may retry local output from its preserved render without opening the camera or rendering again. If rendering fails after a recipe is frozen, preview and confirmation accept only that same recipe.
+
 **Status:** Implemented in the root Go session/workflow packages and the Windows Preview Wails UI; Go tests and a dedicated synthetic-only Windows Wails UI Automation smoke pass. Physical-camera recovery and production/target-hardware validation remain pending.
 **Manifest:** schema version 2 for new sessions; schema version 1 remains readable for legacy sessions
 **Last updated:** 2026-11-07

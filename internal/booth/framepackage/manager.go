@@ -37,9 +37,10 @@ const (
 	maxManifestBytes     int64 = 64 << 10
 	maxDefinitionBytes   int64 = 1 << 20
 	maxPreviewBytes      int64 = 4 << 20
+	maxOverlayBytes      int64 = 4 << 20
 	maxLicenseBytes      int64 = 64 << 10
-	maxPayloadBytes      int64 = maxManifestBytes + maxDefinitionBytes + maxPreviewBytes + maxLicenseBytes
-	maxArchiveEntries          = 4
+	maxPayloadBytes      int64 = maxManifestBytes + maxDefinitionBytes + maxPreviewBytes + maxOverlayBytes + maxLicenseBytes
+	maxArchiveEntries          = 5
 )
 
 var ErrNoRollbackAvailable = errors.New("no rollback is available for the currently active frame")
@@ -78,6 +79,8 @@ type PackageInfo struct {
 	PreviewPath      string `json:"preview_path,omitempty"`
 	SlotCount        int    `json:"slot_count"`
 	HasPreview       bool   `json:"has_preview"`
+	HasOverlay       bool   `json:"has_overlay"`
+	OverlayPath      string `json:"overlay_path,omitempty"`
 	AlreadyInstalled bool   `json:"already_installed,omitempty"`
 }
 
@@ -180,6 +183,9 @@ func (m *Manager) Install(ctx context.Context, archivePath string) (PackageInfo,
 		return PackageInfo{}, fmt.Errorf("activate staged package version: %w", err)
 	}
 	info := infoFromManifest(parsed.manifest, parsed.payloads, parsed.slots, filepath.Join(finalPath, "definition.json"))
+	if info.HasOverlay {
+		info.OverlayPath = filepath.Join(finalPath, "overlay.png")
+	}
 	if name := previewName(parsed.payloads); name != "" {
 		info.PreviewPath = filepath.Join(finalPath, name)
 	}
@@ -747,6 +753,11 @@ func readArchive(ctx context.Context, path string) (parsedPackage, error) {
 	if err := validateOptionalPayloads(payloads); err != nil {
 		return empty, err
 	}
+	if overlay, ok := payloads["overlay.png"]; ok {
+		if err := validateOverlayCanvas(payloads["definition.json"], overlay); err != nil {
+			return empty, err
+		}
+	}
 	slots, err := validateFrameBytes(ctx, payloads["definition.json"])
 	if err != nil {
 		return empty, fmt.Errorf("validate frame definition: %w", err)
@@ -782,8 +793,8 @@ func validateManifest(m Manifest) error {
 	if m.EntryPoint != "definition.json" {
 		return errors.New("entrypoint must be definition.json")
 	}
-	if len(m.Files) < 1 || len(m.Files) > 3 {
-		return errors.New("manifest must declare definition.json and at most one preview plus one LICENSE.txt")
+	if len(m.Files) < 1 || len(m.Files) > 4 {
+		return errors.New("manifest must declare definition.json and may include one preview, one overlay and one LICENSE.txt")
 	}
 	seen := make(map[string]bool, len(m.Files))
 	hasDefinition := false
@@ -873,6 +884,34 @@ func validateOptionalPayloads(payloads map[string][]byte) error {
 			if decodedFormat != expected || decoded.Bounds().Dx() != cfg.Width || decoded.Bounds().Dy() != cfg.Height {
 				return fmt.Errorf("preview %q data does not match its validated header", name)
 			}
+		case "overlay.png":
+			cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+			if err != nil {
+				return fmt.Errorf("decode overlay %q: %w", name, err)
+			}
+			if format != "png" || cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 4000 || cfg.Height > 4000 || int64(cfg.Width)*int64(cfg.Height) > 16_000_000 {
+				return errors.New("overlay.png must be a bounded PNG image")
+			}
+			decoded, decodedFormat, err := image.Decode(bytes.NewReader(data))
+			if err != nil {
+				return fmt.Errorf("decode overlay %q: %w", name, err)
+			}
+			if decodedFormat != "png" || decoded.Bounds().Dx() != cfg.Width || decoded.Bounds().Dy() != cfg.Height {
+				return errors.New("overlay.png data does not match its validated PNG header")
+			}
+			hasTransparency := false
+			for y := decoded.Bounds().Min.Y; y < decoded.Bounds().Max.Y && !hasTransparency; y++ {
+				for x := decoded.Bounds().Min.X; x < decoded.Bounds().Max.X; x++ {
+					_, _, _, alpha := decoded.At(x, y).RGBA()
+					if alpha < 0xffff {
+						hasTransparency = true
+						break
+					}
+				}
+			}
+			if !hasTransparency {
+				return errors.New("overlay.png must contain at least one transparent pixel")
+			}
 		case "LICENSE.txt":
 			if !utf8.Valid(data) {
 				return errors.New("LICENSE.txt must be UTF-8 text")
@@ -955,11 +994,19 @@ func inspectInstalledDir(ctx context.Context, dir string) (PackageInfo, []byte, 
 	if err := validateOptionalPayloads(payloads); err != nil {
 		return PackageInfo{}, nil, err
 	}
+	if overlay, ok := payloads["overlay.png"]; ok {
+		if err := validateOverlayCanvas(payloads["definition.json"], overlay); err != nil {
+			return PackageInfo{}, nil, err
+		}
+	}
 	slots, err := validateFrameBytes(ctx, payloads["definition.json"])
 	if err != nil {
 		return PackageInfo{}, nil, err
 	}
 	info := infoFromManifest(m, payloads, slots, filepath.Join(dir, "definition.json"))
+	if info.HasOverlay {
+		info.OverlayPath = filepath.Join(dir, "overlay.png")
+	}
 	if preview := previewName(payloads); preview != "" {
 		info.PreviewPath = filepath.Join(dir, preview)
 	}
@@ -1193,7 +1240,7 @@ func decodeStrictJSON(data []byte, dst any) error {
 	return nil
 }
 func infoFromManifest(m Manifest, payloads map[string][]byte, slots int, path string) PackageInfo {
-	return PackageInfo{PackageID: m.PackageID, PackageVersion: m.PackageVersion, Name: m.Name, Description: m.Description, Author: m.Author, License: m.License, FramePath: path, SlotCount: slots, HasPreview: previewName(payloads) != ""}
+	return PackageInfo{PackageID: m.PackageID, PackageVersion: m.PackageVersion, Name: m.Name, Description: m.Description, Author: m.Author, License: m.License, FramePath: path, SlotCount: slots, HasPreview: previewName(payloads) != "", HasOverlay: len(payloads["overlay.png"]) > 0}
 }
 func validPackageID(id string) bool {
 	if len(id) < 1 || len(id) > 63 || !isLowerAlphaNum(id[0]) || id[0] == '-' {
@@ -1239,7 +1286,7 @@ func isLowerHex(s string) bool {
 func validArchivePath(path string) bool { return path == "manifest.json" || validPayloadPath(path) }
 func validPayloadPath(path string) bool {
 	switch path {
-	case "definition.json", "preview.png", "preview.jpg", "LICENSE.txt":
+	case "definition.json", "preview.png", "preview.jpg", "overlay.png", "LICENSE.txt":
 		return true
 	default:
 		return false
@@ -1253,6 +1300,8 @@ func maxBytesForPath(path string) (int64, bool) {
 		return maxDefinitionBytes, true
 	case "preview.png", "preview.jpg":
 		return maxPreviewBytes, true
+	case "overlay.png":
+		return maxOverlayBytes, true
 	case "LICENSE.txt":
 		return maxLicenseBytes, true
 	default:
@@ -1268,6 +1317,8 @@ func mediaTypeForPath(path string) string {
 		return "image/png"
 	case "preview.jpg":
 		return "image/jpeg"
+	case "overlay.png":
+		return "image/png"
 	case "LICENSE.txt":
 		return "text/plain"
 	default:

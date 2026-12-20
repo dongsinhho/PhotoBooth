@@ -33,6 +33,9 @@ Never turn a proposal into an asserted fact.
 19. [SECURITY_PRIVACY.md](SECURITY_PRIVACY.md) - package safety, payment verification, and guest-photo privacy.
 20. [ENGINEERING_PLAYBOOK.md](ENGINEERING_PLAYBOOK.md) - development and test practices.
 21. [ROADMAP.md](ROADMAP.md) - staged rollout and validation gates.
+    - [MODULAR_OPERATION_PLAN.md](MODULAR_OPERATION_PLAN.md) - approved four-module operation contract and implementation phases.
+    - [MODULAR_OPERATION_AUDIT.md](MODULAR_OPERATION_AUDIT.md) - Phase A capability inventory, state diagrams, decision log and requirement traceability.
+    - [MODULAR_CONFIGURATION_CONTRACTS.md](MODULAR_CONFIGURATION_CONTRACTS.md) - Phase B StoreConfig v3, module contracts, migration and session snapshot design.
 22. [../adr/0001-offline-first-windows-player.md](../adr/0001-offline-first-windows-player.md) - offline-first capture.
 23. [../adr/0002-configurable-delivery-and-payment.md](../adr/0002-configurable-delivery-and-payment.md) - store-configurable media/payment.
 24. [../adr/0003-cross-platform-player-and-go-backend.md](../adr/0003-cross-platform-player-and-go-backend.md) - cross-platform and backend direction.
@@ -130,31 +133,31 @@ Never turn a proposal into an asserted fact.
 
 - The Windows Preview package workflow has now passed an installed-binary end-to-end smoke: build ZIP → install first version → update to a second version label → rollback → verify active executable/hash → launch installed executable → fullscreen/Esc/F11/Esc checks. No photo capture was started; package/install/player test data was cleaned after graceful exit. This is internal unsigned deployment evidence only.
 - Linux evaluation target selected: Ubuntu 26.04.1 LTS x86_64 with Wails v2.17.1 / GTK3 + WebKit2GTK 4.1 (webkit2_41). The target is not yet built or runtime-tested because no accessible Linux environment was available from ShinPc.
-- The installed-package smoke now also verifies real Settings persistence across two launches of the installed/rolled-back executable (3 shots / 4s countdown / 750ms interval); both kiosk and settings smokes passed without creating a photo session. See tools/release/windows/README.md and HANDOFF_2026-11-02.md for the exact reports and scope.
-- Host preflight for the Ubuntu Linux evaluation is now available at tools/release/windows/linux-evaluation-host-preflight.ps1. It is read-only; current ShinPc result: WSL absent, Docker Linux engine unavailable, so Linux runtime gate is blocked pending elevated WSL setup/reboot or an existing Ubuntu desktop. See HANDOFF_2026-11-02.md.
+- The installed-package smoke now also verifies real Settings persistence across two launches of the installed/rolled-back executable (3 shots / 4s countdown / 750ms interval); both kiosk and settings smokes passed without creating a photo session. See tools/release/windows/README.md and HANDOFF_LATEST.md for the exact reports and scope.
+- Host preflight for the Ubuntu Linux evaluation is now available at tools/release/windows/linux-evaluation-host-preflight.ps1. It is read-only; current ShinPc result: WSL absent, Docker Linux engine unavailable, so Linux runtime gate is blocked pending elevated WSL setup/reboot or an existing Ubuntu desktop. See HANDOFF_LATEST.md.
 
-- Stage 2 policy-boundary follow-up (2026-11-08): full CLI local/free acceptance now verifies three synthetic captures, session-scoped local output and manifest policy metadata; unsupported LAN/cloud/QR profiles fail at entrypoint before session-root creation; payment-gate requests are checked for stable session ID/Resume behavior; Wails saves preserve non-UI policy fields. This adds acceptance evidence but does not close Stage 2 or enable network/payment modes. See STORE_CONFIG.md, ADR 0029 and the latest HANDOFF_2026-11-08.md.
+- Stage 2 policy-boundary follow-up (2026-11-08): full CLI local/free acceptance now verifies three synthetic captures, session-scoped local output and manifest policy metadata; unsupported LAN/cloud/QR profiles fail at entrypoint before session-root creation; payment-gate requests are checked for stable session ID/Resume behavior; Wails saves preserve non-UI policy fields. This adds acceptance evidence but does not close Stage 2 or enable network/payment modes. See STORE_CONFIG.md, ADR 0029 and the latest HANDOFF_LATEST.md.
 
 
 ## Continuation status (2026-11-16)
 
 - The WSL2 Ubuntu 26.04.1 local-storage mount/runtime sub-gate has been revalidated against the current source: tmpfs/ext4 paths pass; 9p and symlink redirects to 9p fail closed; direct session-child identity passes while redirected-child identity fails. Root tests, vet and Linux/amd64 compile pass. See [the Linux evaluation runbook](../QUICKSTART_LINUX_EVALUATION.md) and [the roadmap](ROADMAP.md).
 - Stage 2 is still OPEN: elevated Windows firewall/SMB evidence and a separate trusted LAN host are missing. Stage 0/1 still need a printer target and acceptance, hardware matrix decision, production UI decision, and signed deployment/update policy. The accepted reference XHC1 recovery campaign is closed for its defined scope; the requested 8 GiB and longer soak tests remain skipped.
-- Current checkpoint: [HANDOFF_2026-11-17.md](../../HANDOFF_2026-11-17.md).
+- Current checkpoint: [HANDOFF_LATEST.md](../../HANDOFF_LATEST.md).
 
 
 ## Latest continuation status (2026-11-17)
 
 - ShinPc's SMB remote-administration helper completed one real Enable → authenticated allowlisted SMB share-list → Disable cycle. After Disable, LanmanServer is Stopped/Disabled, AutoShareWks=0, the PhotoBooth Allow rule is absent, three managed inbound Block rules remain effective, and Wi-Fi is restored to Public. The trusted Unix test client then observed TCP 445 fail and smbclient time out.
 - This is scoped evidence for the single tested ShinPc/Wi-Fi/Unix path, not disposable-VM, non-allowlisted-source, rollback, reboot-persistence, IPv6 or universal network-boundary certification. Stage 2 remains OPEN pending those gates and provisioning/operator UI integration.
-- Latest engineering checkpoint: [HANDOFF_2026-11-17.md](../../HANDOFF_2026-11-17.md).
+- Latest engineering checkpoint: [HANDOFF_LATEST.md](../../HANDOFF_LATEST.md).
 
 
 ## SMB operator UI and provisioning integration (2026-11-17)
 
 - The internal Windows Preview Settings & frame screen now contains **Remote administration**, backed by live Windows helper status and active physical adapter/IP discovery. Enable/Disable use the UAC-aware helper; SMB machine state is not persisted in StoreConfig.
 - Fresh Windows Preview package installs run helper Disable through UAC before activation. Upgrades preserve an existing operator choice. The release ZIP ships the helper beside PhotoBooth.exe and validates its manifest SHA-256.
-- The integrated flow passed Wails Go tests/vet, Windows production build, 10-check Settings UI smoke, synthetic release lifecycle tests and isolated real-binary package/helper-hash install smoke. The exact scope and limitations are in [HANDOFF_2026-11-17.md](../../HANDOFF_2026-11-17.md), [ADR 0031](../adr/0031-opt-in-windows-smb-administration.md), and [Windows release tooling](../../tools/release/windows/README.md).
+- The integrated flow passed Wails Go tests/vet, Windows production build, 10-check Settings UI smoke, synthetic release lifecycle tests and isolated real-binary package/helper-hash install smoke. The exact scope and limitations are in [HANDOFF_LATEST.md](../../HANDOFF_LATEST.md), [ADR 0031](../adr/0031-opt-in-windows-smb-administration.md), and [Windows release tooling](../../tools/release/windows/README.md).
 - Current host remains default-off: LanmanServer Stopped/Disabled, AutoShareWks=0, no PhotoBooth Allow rule, three managed Block rules active, Wi-Fi Public.
 - Unlisted-source, reboot-persistence, IPv6 network, disposable-VM and signed-production-installer validation are not claimed. Stage 3 LAN delivery/payment remains deferred.
 
@@ -186,4 +189,6 @@ Never turn a proposal into an asserted fact.
 - [License strategy](LICENSE_STRATEGY.md) - MIT open-source transition and optional support model.
 - [Third-party notice audit draft](../../THIRD_PARTY_NOTICES.md) - dependency, asset and notice audit status; not release-ready.
 - [Code signing policy](../CODE_SIGNING_POLICY.md) - intended SignPath Foundation signing policy; signing is not active.
-- [Latest handoff](../../HANDOFF_2026-11-26-license-audit.md) - current audit checkpoint and next gates.
+- [Latest handoff](../../HANDOFF_LATEST.md) - current audit checkpoint and next gates.
+
+- [ADR 0042: Repeat captures when no frame fits](../adr/0042-repeat-captures-for-unfillable-frames.md) records the accepted partial-session composition behavior.

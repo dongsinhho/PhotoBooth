@@ -117,7 +117,7 @@ The Windows Preview **Settings & frame → Remote administration** panel is now 
 
 ### Verification performed
 
-- The operator's real Enable → authenticated allowlisted SMB share-list → Disable cycle on ShinPc passed as recorded in HANDOFF_2026-11-17.md. The final host state remains default-off with Wi-Fi Public.
+- The operator's real Enable → authenticated allowlisted SMB share-list → Disable cycle on ShinPc passed as recorded in HANDOFF_LATEST.md. The final host state remains default-off with Wi-Fi Public.
 - PowerShell helper AST parse and JSON read-only Status/ListInterfaces commands passed on ShinPc.
 - Wails Go package `go test ./...` and `go vet ./...` passed, including RFC1918 validation, allowlist parsing/deduplication, status/interface JSON parsing, and helper command routing.
 - Wails bindings regenerated, frontend production bundle built, and the Windows Preview executable built successfully.

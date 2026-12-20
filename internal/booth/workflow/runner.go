@@ -23,6 +23,12 @@ type Renderer interface {
 	Render(ctx context.Context, configPath string, inputPaths []string, outputPath string) error
 }
 
+func allowsEditingFrameSubset(cfg Config) bool {
+	return cfg.DeferEditing && cfg.ProfileSnapshot != nil &&
+		cfg.ProfileSnapshot.Modules.OutputEditing.Enabled &&
+		!cfg.ProfileSnapshot.Modules.OutputEditing.Locked
+}
+
 type Config struct {
 	FrameConfigPath         string
 	FrameConfigIdentityPath string // Original configured path when rendering from a durable session snapshot.
@@ -39,6 +45,13 @@ type Config struct {
 	CameraFPS               float64
 	MediaDeliveryMode       string
 	PaymentMode             string
+	ProfileSnapshot         *session.ModularProfileSnapshot
+	EditRecipe              *session.EditRecipe
+	DeferEditing            bool // Persist a customer-editing boundary after capture; do not render or publish output yet.
+	TimedPhotoSession       bool
+	TimedTriggers           chan session.PhotoTriggerEvent
+	TimedTriggerAdapters    []session.PhotoTriggerAdapter
+	TimedCustomerEnd        <-chan time.Time
 	DemoMode                bool
 	SessionID               string // Optional. Generated automatically when empty.
 	// ResumeSession permits reusing an existing, verified session workspace,
@@ -118,6 +131,9 @@ func (r *Runner) Run(ctx context.Context, cfg Config) (result Result, runErr err
 	if cfg.CaptureCount < 1 || cfg.CaptureCount > 12 {
 		return result, errors.New("capture count must be between 1 and 12")
 	}
+	if cfg.EditRecipe != nil && cfg.ProfileSnapshot == nil {
+		return result, errors.New("a custom edit recipe requires a modular profile snapshot")
+	}
 	if cfg.ResumeCaptureCount < 0 || cfg.ResumeCaptureCount > cfg.CaptureCount ||
 		(cfg.ResumeCaptureCount == cfg.CaptureCount && !cfg.ResumeSession) {
 		return result, errors.New("resume capture count must be between zero and capture count, and a full-count resume must be explicit")
@@ -188,12 +204,25 @@ func (r *Runner) Run(ctx context.Context, cfg Config) (result Result, runErr err
 		if slotErr != nil {
 			return r.fail(result, fmt.Errorf("validate frame config before creating session: %w", slotErr))
 		}
-		if sourceSlots != cfg.CaptureCount {
+		if !cfg.TimedPhotoSession && !allowsEditingFrameSubset(cfg) && sourceSlots != cfg.CaptureCount {
 			return r.fail(result, fmt.Errorf("frame defines %d photo slots, but session is configured for %d captures", sourceSlots, cfg.CaptureCount))
 		}
 		manifest, err = NewSessionManifestFromFrameBytes(cfg, frameBytes)
 		if err != nil {
 			return r.fail(result, fmt.Errorf("prepare durable session manifest: %w", err))
+		}
+		if cfg.TimedPhotoSession {
+			if manifest.ProfileSnapshot == nil || !manifest.ProfileSnapshot.Modules.PhotoSession.Enabled {
+				return r.fail(result, errors.New("timed photo session requires the photo-session module to be enabled in the immutable profile"))
+			}
+			policy := manifest.ProfileSnapshot.PhotoSession
+			initial, initErr := session.NewTimedPhotoSession(
+				time.Duration(policy.DurationNanoseconds), policy.StillPhotoQuota, policy.TriggerSources,
+			)
+			if initErr != nil {
+				return r.fail(result, fmt.Errorf("initialize timed photo session metadata: %w", initErr))
+			}
+			manifest.PhotoSession = snapshotPointer(initial.Snapshot())
 		}
 		if err := r.authorizePayment(ctx, cfg); err != nil {
 			return r.fail(result, fmt.Errorf("payment authorization failed before capture: %w", err))
@@ -215,12 +244,15 @@ func (r *Runner) Run(ctx context.Context, cfg Config) (result Result, runErr err
 		}
 		manifest.FrameSnapshotFile = session.FrameSnapshotFileName
 		manifest.FrameSnapshotSHA256 = snapshotHash
+		if err := session.WriteFramePackageSnapshots(sessionDir, manifest.ProfileSnapshot); err != nil {
+			return r.fail(result, fmt.Errorf("persist immutable allowlisted frame package snapshots: %w", err))
+		}
 		cfg.FrameConfigPath = snapshotPath
 		slots, slotErr := r.Renderer.SlotCount(ctx, cfg.FrameConfigPath)
 		if slotErr != nil {
 			return r.fail(result, fmt.Errorf("validate snapshotted frame config: %w", slotErr))
 		}
-		if slots != cfg.CaptureCount {
+		if !cfg.TimedPhotoSession && !allowsEditingFrameSubset(cfg) && slots != cfg.CaptureCount {
 			return r.fail(result, fmt.Errorf("frame defines %d photo slots, but session is configured for %d captures", slots, cfg.CaptureCount))
 		}
 		if err := r.persistManifest(sessionDir, manifest); err != nil {
@@ -238,9 +270,22 @@ func (r *Runner) Run(ctx context.Context, cfg Config) (result Result, runErr err
 		if manifestErr != nil {
 			return r.fail(result, fmt.Errorf("inspect durable resume manifest: %w", manifestErr))
 		}
+		if persisted.Version == session.ModularManifestVersion {
+			cfg.ProfileSnapshot = persisted.ProfileSnapshot
+		} else {
+			cfg.ProfileSnapshot = nil
+		}
 		allowedEntries := map[string]bool{"captures": true, session.ManifestFileName: true}
 		if persisted.FrameSnapshotFile != "" {
 			allowedEntries[session.FrameSnapshotFileName] = true
+		}
+		if persisted.ProfileSnapshot != nil && !persisted.ProfileSnapshot.Frames.UsingLegacyFrame {
+			for _, frame := range persisted.ProfileSnapshot.Frames.AllowedPackages {
+				allowedEntries[frame.AssetFile] = true
+				if frame.OverlayAssetFile != "" {
+					allowedEntries[frame.OverlayAssetFile] = true
+				}
+			}
 		}
 		if len(sessionEntries) != len(allowedEntries) {
 			return r.fail(result, errors.New("resume session workspace contains missing or unexpected durable artifacts; refusing to continue"))
@@ -251,6 +296,11 @@ func (r *Runner) Run(ctx context.Context, cfg Config) (result Result, runErr err
 			}
 		}
 		var frameBytes []byte
+		if persisted.ProfileSnapshot != nil {
+			if err := session.ValidateFramePackageSnapshots(sessionDir, persisted.ProfileSnapshot); err != nil {
+				return r.fail(result, fmt.Errorf("validate immutable allowlisted frame package snapshots: %w", err))
+			}
+		}
 		if persisted.FrameSnapshotFile != "" {
 			snapshotPath, snapshotBytes, snapshotErr := session.ReadFrameSnapshot(sessionDir, persisted)
 			if snapshotErr != nil {
@@ -281,7 +331,7 @@ func (r *Runner) Run(ctx context.Context, cfg Config) (result Result, runErr err
 			return r.fail(result, fmt.Errorf("payment authorization failed before capture resume: %w", err))
 		}
 		slots, slotErr := r.Renderer.SlotCount(ctx, cfg.FrameConfigPath)
-		if slotErr != nil || slots != cfg.CaptureCount {
+		if slotErr != nil || (!cfg.TimedPhotoSession && slots != cfg.CaptureCount) {
 			if slotErr != nil {
 				return r.fail(result, fmt.Errorf("validate snapshotted resume frame config: %w", slotErr))
 			}
@@ -378,98 +428,149 @@ func (r *Runner) Run(ctx context.Context, cfg Config) (result Result, runErr err
 			return r.fail(result, err)
 		}
 	}
-	for shot := len(result.CapturePaths) + 1; shot <= cfg.CaptureCount; shot++ {
-		if err := ctx.Err(); err != nil {
+	if cfg.TimedPhotoSession {
+		if resumeExisting || len(result.CapturePaths) != 0 {
+			return r.fail(result, errors.New("timed photo sessions currently require a fresh session and cannot resume a fixed-count workflow"))
+		}
+		if !cameraOpen {
+			return r.fail(result, errors.New("timed photo session requires an active camera stream"))
+		}
+		if manifest.ProfileSnapshot == nil || !manifest.ProfileSnapshot.Modules.PhotoSession.Enabled {
+			return r.fail(result, errors.New("timed photo session requires the photo-session module to be enabled in the immutable profile"))
+		}
+		if cfg.TimedTriggers == nil && len(cfg.TimedTriggerAdapters) == 0 {
+			return r.fail(result, errors.New("timed photo session requires a trigger event stream or adapter"))
+		}
+		if err := r.runTimedCaptures(ctx, cfg, sessionDir, captureDir, &manifest, &result); err != nil {
 			return r.fail(result, err)
 		}
-		if err := r.countdown(ctx, &result, cfg.Countdown, shot, cfg.CaptureCount); err != nil {
-			return r.fail(result, err)
-		}
-		if err := stationconfig.ValidateStorageChild(cfg.WorkDir, sessionDir); err != nil {
-			return r.fail(result, fmt.Errorf("revalidate session workspace before capture: %w", err))
-		}
-		if err := stationconfig.ValidateStorageChild(sessionDir, captureDir); err != nil {
-			return r.fail(result, fmt.Errorf("revalidate capture directory before capture: %w", err))
-		}
-		finalPath := filepath.Join(captureDir, fmt.Sprintf("capture-%02d.jpg", shot))
-		attemptDir, stagedPath, err := r.newCaptureStagingAttempt(captureDir, shot)
-		if err != nil {
-			return r.fail(result, fmt.Errorf("prepare staging area for capture %d: %w", shot, err))
-		}
-		captureStarted := time.Now()
-		captured, err := r.Camera.Capture(ctx, camera.CaptureRequest{
-			Sequence: shot, Width: cfg.CaptureWidth, Height: cfg.CaptureHeight, OutputPath: stagedPath,
-		})
-		captureDuration := time.Since(captureStarted)
-		if err != nil {
-			return r.fail(result, fmt.Errorf("capture shot %d/%d: %w", shot, cfg.CaptureCount, err))
-		}
-		if captured.Sequence != shot {
-			return r.fail(result, fmt.Errorf("camera returned sequence %d for requested shot %d", captured.Sequence, shot))
-		}
-		if strings.TrimSpace(captured.Path) == "" {
-			return r.fail(result, fmt.Errorf("camera returned an empty path for shot %d", shot))
-		}
-		if filepath.Clean(captured.Path) != filepath.Clean(stagedPath) {
-			return r.fail(result, fmt.Errorf("camera returned an unexpected path for shot %d: got %q, requested staging path %q", shot, captured.Path, stagedPath))
-		}
-		info, err := os.Lstat(captured.Path)
-		if err != nil || info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() || info.Size() == 0 {
-			if err == nil {
-				err = errors.New("staged capture output is not a non-empty regular file")
-			}
-			return r.fail(result, fmt.Errorf("validate staged capture shot %d output: %w", shot, err))
-		}
-		if err := session.ValidateJPEGFile(captured.Path); err != nil {
-			return r.fail(result, fmt.Errorf("validate staged capture shot %d JPEG: %w", shot, err))
-		}
-		if err := syncStagedCapture(captured.Path); err != nil {
-			return r.fail(result, fmt.Errorf("sync staged capture shot %d before publication: %w", shot, err))
-		}
-		if err := r.publishCaptureFile(stagedPath, finalPath); err != nil {
-			return r.fail(result, fmt.Errorf("atomically publish capture shot %d: %w", shot, err))
-		}
-		if err := os.Remove(attemptDir); err != nil {
-			return r.fail(result, fmt.Errorf("remove completed capture staging directory for shot %d: %w", shot, err))
-		}
-		stagingRoot := filepath.Dir(attemptDir)
-		if err := syncCaptureDirectory(stagingRoot); err != nil {
-			return r.fail(result, fmt.Errorf("sync capture staging root after shot %d cleanup: %w", shot, err))
-		}
-		stagingEntries, readErr := os.ReadDir(stagingRoot)
-		if readErr != nil {
-			return r.fail(result, fmt.Errorf("inspect capture staging root after shot %d: %w", shot, readErr))
-		}
-		if len(stagingEntries) == 0 {
-			if err := os.Remove(stagingRoot); err != nil {
-				return r.fail(result, fmt.Errorf("remove empty capture staging root: %w", err))
-			}
-			if err := syncCaptureDirectory(captureDir); err != nil {
-				return r.fail(result, fmt.Errorf("sync captures directory after staging cleanup: %w", err))
-			}
-		}
-		result.CapturePaths = append(result.CapturePaths, finalPath)
-		result.CaptureDurations = append(result.CaptureDurations, captureDuration)
-		manifest.CompletedShots = len(result.CapturePaths)
-		manifest.UpdatedAt = time.Now().UTC()
-		if err := r.persistManifest(sessionDir, manifest); err != nil {
-			return r.fail(result, fmt.Errorf("persist completed capture %d: %w", shot, err))
-		}
-		r.emit(Event{Type: "captured", State: result.State, SessionID: result.SessionID, Shot: shot, Total: cfg.CaptureCount, Path: finalPath, Duration: captureDuration})
-		if shot < cfg.CaptureCount && cfg.Interval > 0 {
-			if err := r.sleep(ctx, cfg.Interval); err != nil {
+	} else {
+		for shot := len(result.CapturePaths) + 1; shot <= cfg.CaptureCount; shot++ {
+			if err := ctx.Err(); err != nil {
 				return r.fail(result, err)
+			}
+			if err := r.countdown(ctx, &result, cfg.Countdown, shot, cfg.CaptureCount); err != nil {
+				return r.fail(result, err)
+			}
+			if err := stationconfig.ValidateStorageChild(cfg.WorkDir, sessionDir); err != nil {
+				return r.fail(result, fmt.Errorf("revalidate session workspace before capture: %w", err))
+			}
+			if err := stationconfig.ValidateStorageChild(sessionDir, captureDir); err != nil {
+				return r.fail(result, fmt.Errorf("revalidate capture directory before capture: %w", err))
+			}
+			finalPath := filepath.Join(captureDir, fmt.Sprintf("capture-%02d.jpg", shot))
+			attemptDir, stagedPath, err := r.newCaptureStagingAttempt(captureDir, shot)
+			if err != nil {
+				return r.fail(result, fmt.Errorf("prepare staging area for capture %d: %w", shot, err))
+			}
+			captureStarted := time.Now()
+			captured, err := r.Camera.Capture(ctx, camera.CaptureRequest{
+				Sequence: shot, Width: cfg.CaptureWidth, Height: cfg.CaptureHeight, OutputPath: stagedPath,
+			})
+			captureDuration := time.Since(captureStarted)
+			if err != nil {
+				return r.fail(result, fmt.Errorf("capture shot %d/%d: %w", shot, cfg.CaptureCount, err))
+			}
+			if captured.Sequence != shot {
+				return r.fail(result, fmt.Errorf("camera returned sequence %d for requested shot %d", captured.Sequence, shot))
+			}
+			if strings.TrimSpace(captured.Path) == "" {
+				return r.fail(result, fmt.Errorf("camera returned an empty path for shot %d", shot))
+			}
+			if filepath.Clean(captured.Path) != filepath.Clean(stagedPath) {
+				return r.fail(result, fmt.Errorf("camera returned an unexpected path for shot %d: got %q, requested staging path %q", shot, captured.Path, stagedPath))
+			}
+			info, err := os.Lstat(captured.Path)
+			if err != nil || info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() || info.Size() == 0 {
+				if err == nil {
+					err = errors.New("staged capture output is not a non-empty regular file")
+				}
+				return r.fail(result, fmt.Errorf("validate staged capture shot %d output: %w", shot, err))
+			}
+			if err := session.ValidateJPEGFile(captured.Path); err != nil {
+				return r.fail(result, fmt.Errorf("validate staged capture shot %d JPEG: %w", shot, err))
+			}
+			if err := syncStagedCapture(captured.Path); err != nil {
+				return r.fail(result, fmt.Errorf("sync staged capture shot %d before publication: %w", shot, err))
+			}
+			if err := r.publishCaptureFile(stagedPath, finalPath); err != nil {
+				return r.fail(result, fmt.Errorf("atomically publish capture shot %d: %w", shot, err))
+			}
+			if err := os.Remove(attemptDir); err != nil {
+				return r.fail(result, fmt.Errorf("remove completed capture staging directory for shot %d: %w", shot, err))
+			}
+			stagingRoot := filepath.Dir(attemptDir)
+			if err := syncCaptureDirectory(stagingRoot); err != nil {
+				return r.fail(result, fmt.Errorf("sync capture staging root after shot %d cleanup: %w", shot, err))
+			}
+			stagingEntries, readErr := os.ReadDir(stagingRoot)
+			if readErr != nil {
+				return r.fail(result, fmt.Errorf("inspect capture staging root after shot %d: %w", shot, readErr))
+			}
+			if len(stagingEntries) == 0 {
+				if err := os.Remove(stagingRoot); err != nil {
+					return r.fail(result, fmt.Errorf("remove empty capture staging root: %w", err))
+				}
+				if err := syncCaptureDirectory(captureDir); err != nil {
+					return r.fail(result, fmt.Errorf("sync captures directory after staging cleanup: %w", err))
+				}
+			}
+			result.CapturePaths = append(result.CapturePaths, finalPath)
+			result.CaptureDurations = append(result.CaptureDurations, captureDuration)
+			manifest.CompletedShots = len(result.CapturePaths)
+			manifest.UpdatedAt = time.Now().UTC()
+			if err := r.persistManifest(sessionDir, manifest); err != nil {
+				return r.fail(result, fmt.Errorf("persist completed capture %d: %w", shot, err))
+			}
+			r.emit(Event{Type: "captured", State: result.State, SessionID: result.SessionID, Shot: shot, Total: cfg.CaptureCount, Path: finalPath, Duration: captureDuration})
+			if shot < cfg.CaptureCount && cfg.Interval > 0 {
+				if err := r.sleep(ctx, cfg.Interval); err != nil {
+					return r.fail(result, err)
+				}
 			}
 		}
 	}
 
-	// Close the device before rendering; hardware is no longer needed.
+	// Close the device before editing; hardware is no longer needed.
 	if cameraOpen {
 		if err := r.Camera.Close(); err != nil {
 			cameraOpen = false
 			return r.fail(result, fmt.Errorf("close camera after capture: %w", err))
 		}
 		cameraOpen = false
+	}
+
+	if cfg.TimedPhotoSession && len(result.CapturePaths) == 0 {
+		if err := r.transition(&result, session.Cancelled, "timed photo session ended before a photo was captured"); err != nil {
+			return r.fail(result, err)
+		}
+		result.FinishedAt = time.Now()
+		result.TotalDuration = result.FinishedAt.Sub(result.StartedAt)
+		r.emit(Event{Type: "cancelled", State: result.State, SessionID: result.SessionID, Duration: result.TotalDuration})
+		return result, nil
+	}
+
+	if cfg.TimedPhotoSession && manifest.ProfileSnapshot != nil &&
+		!manifest.ProfileSnapshot.Modules.OutputEditing.Enabled && len(result.CapturePaths) != cfg.CaptureCount {
+		return r.fail(result, fmt.Errorf("output editing is disabled, so the timed session must capture all %d photos before auto-compose; captured %d", cfg.CaptureCount, len(result.CapturePaths)))
+	}
+
+	if cfg.DeferEditing && manifest.Version == session.ModularManifestVersion &&
+		manifest.ProfileSnapshot != nil && manifest.ProfileSnapshot.Modules.OutputEditing.Enabled &&
+		!manifest.ProfileSnapshot.Modules.OutputEditing.Locked {
+		manifest.Phase = session.PhaseEditing
+		manifest.CompletedShots = len(result.CapturePaths)
+		manifest.UpdatedAt = time.Now().UTC()
+		if err := r.persistManifest(sessionDir, manifest); err != nil {
+			return r.fail(result, fmt.Errorf("persist customer editing phase: %w", err))
+		}
+		if err := r.transition(&result, session.Editing, "captures complete; waiting for customer edit confirmation"); err != nil {
+			return r.fail(result, err)
+		}
+		result.FinishedAt = time.Now()
+		result.TotalDuration = result.FinishedAt.Sub(result.StartedAt)
+		r.emit(Event{Type: "editing_ready", State: result.State, SessionID: result.SessionID, Duration: result.TotalDuration})
+		return result, nil
 	}
 
 	if err := r.transition(&result, session.Rendering, "compose captured images with selected frame"); err != nil {
@@ -479,8 +580,21 @@ func (r *Runner) Run(ctx context.Context, cfg Config) (result Result, runErr err
 		return r.fail(result, fmt.Errorf("revalidate session workspace before render: %w", err))
 	}
 	renderedPath := filepath.Join(sessionDir, "rendered.jpg")
+	frameConfigPath := cfg.FrameConfigPath
+	renderInputs := result.CapturePaths
+	if manifest.Version == session.ModularManifestVersion && manifest.ProfileSnapshot != nil {
+		frameConfigPath, renderInputs, err = prepareSessionEdit(ctx, sessionDir, &manifest, cfg.EditRecipe, result.CapturePaths, r.Renderer)
+		if err != nil {
+			return r.fail(result, fmt.Errorf("prepare frozen output edit: %w", err))
+		}
+		// Persist the selection before producing the derived image. A crash or
+		// retry must render from this same session-owned frame and capture map.
+		if err := r.persistManifest(sessionDir, manifest); err != nil {
+			return r.fail(result, fmt.Errorf("persist frozen output edit recipe: %w", err))
+		}
+	}
 	renderStarted := time.Now()
-	renderErr := r.Renderer.Render(ctx, cfg.FrameConfigPath, result.CapturePaths, renderedPath)
+	renderErr := renderSessionEdit(ctx, sessionDir, manifest, frameConfigPath, renderInputs, r.Renderer, renderedPath)
 	result.RenderDuration = time.Since(renderStarted)
 	if renderErr != nil {
 		return r.fail(result, fmt.Errorf("render session output: %w", renderErr))

@@ -175,6 +175,9 @@ func (a *App) ExitPhotoBooth() error {
 	}
 	a.cameraLifecycleMu.Unlock()
 
+	if err := a.closeLANListener(); err != nil {
+		return fmt.Errorf("could not clean up the LAN firewall rule before exit: %w", err)
+	}
 	if controller := a.operatorController(); controller != nil {
 		controller.Lock()
 	}

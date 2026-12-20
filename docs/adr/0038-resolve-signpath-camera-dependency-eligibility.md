@@ -1,5 +1,7 @@
 # ADR 0038: Resolve SignPath eligibility for the Windows camera source dependency
 
+**Update, 2026-12-20:** The owner supplied a written reply from SignPath: the absence of signed upstream binaries for the source-only `windows-camera-go` library is not necessarily disqualifying when compiled into PhotoBooth. Modifications must be publicly available, appropriately licensed, and included in a verifiable build; the particular implementation remains subject to their review. SignPath invited an application. This is a conditional clarification, not project approval, certificate issuance, or permission to sign a release. The older proposed decision steps below are historical where they say clarification is pending or assume a fork is necessarily required.
+
 **Status:** Proposed execution path - written SignPath clarification pending
 **Date:** 2026-11-26
 **Decision owner:** Product owner

@@ -84,7 +84,7 @@ Default policy:
 - The Server service also supports file, print and named-pipe/RPC sharing. Inventory dependencies and validate that local PhotoBooth capture/render/output works with LanmanServer disabled before deploying this baseline. The helper prototype is not yet VM-validated or integrated into the operator UI/provisioner; see [ADR 0031](../adr/0031-opt-in-windows-smb-administration.md) and [self-service helper docs](../../tools/self-service/README.md).
 
 
-**2026-11-16 SMB-off local regression:** the real Wails B525 preview/capture smoke passed with LanmanServer Stopped/Disabled. It verified preview before capture, exclusive camera handoff, 3/3 real captures, render, local output and preview restoration. Temporary test data was removed; only the JSON report remained. See NETWORK_EXPOSURE_AUDIT.md and HANDOFF_2026-11-16.md.
+**2026-11-16 SMB-off local regression:** the real Wails B525 preview/capture smoke passed with LanmanServer Stopped/Disabled. It verified preview before capture, exclusive camera handoff, 3/3 real captures, render, local output and preview restoration. Temporary test data was removed; only the JSON report remained. See NETWORK_EXPOSURE_AUDIT.md and HANDOFF_LATEST.md.
 
 
 ## Customer / Operator mode access boundary (2026-11-21)

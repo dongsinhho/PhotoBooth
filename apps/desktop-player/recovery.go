@@ -190,6 +190,7 @@ func playerWorkflowConfig(runConfig playerRuntimeConfig, sessionID string, resum
 		cameraProvider, cameraDevice, cameraFPS = "fake", "", 0
 	}
 	return workflow.Config{
+		ProfileSnapshot:     runConfig.profileSnapshot,
 		FrameConfigPath:     runConfig.framePath,
 		WorkDir:             runConfig.workDir,
 		OutputDir:           runConfig.outputDir,
@@ -208,6 +209,10 @@ func playerWorkflowConfig(runConfig playerRuntimeConfig, sessionID string, resum
 		SessionID:           sessionID,
 		ResumeSession:       resume,
 		ResumeCaptureCount:  resumeCount,
+		DeferEditing:        true,
+		TimedPhotoSession:   runConfig.timedPhotoSession,
+		TimedTriggers:       runConfig.timedTriggers,
+		TimedCustomerEnd:    runConfig.timedCustomerEnd,
 	}
 }
 
@@ -286,6 +291,11 @@ func (a *App) listInterruptedPhotoSessions() ([]session.RecoveryItem, error) {
 				item.Status = session.RecoveryInspectOnly
 				item.Reason = "A final output already exists although the manifest is not finalized. It will not be overwritten or retried automatically."
 			}
+		case session.RecoveryEditingPending:
+			if outputExists {
+				item.Status = session.RecoveryInspectOnly
+				item.Reason = "A final output already exists for this editing session. It will not be overwritten or published again."
+			}
 		case session.RecoveryResumeAvailable:
 			if outputExists {
 				item.Status = session.RecoveryInspectOnly
@@ -302,8 +312,9 @@ func (a *App) listInterruptedPhotoSessions() ([]session.RecoveryItem, error) {
 				item.Reason = "A valid recovery manifest is required before this session can continue."
 				break
 			}
+			recoveryConfig := restoreRuntimeConfigFromProfile(runConfig, item.Manifest.ProfileSnapshot)
 			expectedConfig := playerWorkflowConfig(
-				runConfig, item.SessionID, item.Manifest.CompletedShots, item.Manifest.DemoMode, true,
+				recoveryConfig, item.SessionID, item.Manifest.CompletedShots, item.Manifest.DemoMode, true,
 			)
 			if item.FrameConfigPath != "" {
 				expectedConfig.FrameConfigIdentityPath = item.Manifest.FrameConfigPath
@@ -381,6 +392,9 @@ func (a *App) ContinueRecoveredPhotoSession(sessionID string) (PlayerSession, er
 	if selected == nil || selected.Status != session.RecoveryResumeAvailable || selected.Manifest == nil {
 		return PlayerSession{}, errors.New("this interrupted session is not eligible to continue; inspect it or start a new session")
 	}
+	if selected.Manifest.PhotoSession != nil {
+		return PlayerSession{}, errors.New("timed photo sessions cannot be resumed yet; preserve the interrupted session and start a new one")
+	}
 	if syntheticOnlyMode() && !selected.Manifest.DemoMode {
 		return PlayerSession{}, errors.New("continuing a real-camera recovery is disabled for this synthetic-only run")
 	}
@@ -409,6 +423,8 @@ func (a *App) ContinueRecoveredPhotoSession(sessionID string) (PlayerSession, er
 	}
 	runConfig := a.playerRuntimeConfigLocked()
 	manifest := selected.Manifest
+	runConfig = restoreRuntimeConfigFromProfile(runConfig, manifest.ProfileSnapshot)
+	a.activeProfileSnapshot = manifest.ProfileSnapshot
 	demo := manifest.DemoMode
 	previews := make([]string, len(selected.CapturePaths))
 	for i, path := range selected.CapturePaths {
@@ -443,6 +459,195 @@ func (a *App) ContinueRecoveredPhotoSession(sessionID string) (PlayerSession, er
 		defer cancel()
 		a.runPhotoSession(ctx, sessionID, selected.CompletedShots, demo, true, runConfig)
 	}()
+	return snapshot, nil
+}
+
+// ContinueRecoveredPhotoEditing restores a crash-interrupted customer editing
+// session without opening the camera, rendering again, or dispatching output.
+func (a *App) ContinueRecoveredPhotoEditing(sessionID string) (PlayerSession, error) {
+	if err := a.requireOperator(); err != nil {
+		return PlayerSession{}, err
+	}
+	items, err := a.listInterruptedPhotoSessions()
+	if err != nil {
+		return PlayerSession{}, err
+	}
+	var selected *session.RecoveryItem
+	for index := range items {
+		if items[index].SessionID == sessionID {
+			selected = &items[index]
+			break
+		}
+	}
+	timedInterrupted := selected != nil && selected.Status == session.RecoveryTimedInterrupted
+	if selected == nil || (selected.Status != session.RecoveryEditingPending && !timedInterrupted) ||
+		selected.Manifest == nil || selected.Manifest.ProfileSnapshot == nil ||
+		(len(selected.CapturePaths) != selected.CompletedShots) || selected.CompletedShots < 1 ||
+		(!timedInterrupted && !validEditingCaptureSet(*selected)) {
+		return PlayerSession{}, errors.New("this interrupted session is not awaiting customer edit confirmation; inspect it or start a new session")
+	}
+	if timedInterrupted && (selected.Manifest.PhotoSession == nil || selected.Manifest.PhotoSession.Status != session.PhotoSessionActive) {
+		return PlayerSession{}, errors.New("the interrupted timed session does not have a consistent committed photo set")
+	}
+
+	a.cameraLifecycleMu.Lock()
+	defer a.cameraLifecycleMu.Unlock()
+	if err := a.requireOperator(); err != nil {
+		return PlayerSession{}, err
+	}
+	if err := a.operatorTransitionReadyLocked(); err != nil {
+		return PlayerSession{}, err
+	}
+	if err := a.stopCameraPreviewLocked(); err != nil {
+		return PlayerSession{}, fmt.Errorf("stop idle camera preview before restoring customer editing: %w", err)
+	}
+
+	a.mu.Lock()
+	if a.settingsError != "" && !recoveryCanIgnoreFrameSettingsError(a.settingsError, selected.Manifest) {
+		message := a.settingsError
+		a.mu.Unlock()
+		return PlayerSession{}, fmt.Errorf("station settings need attention before restoring editing: %s", message)
+	}
+	if a.settingsSaving || a.playerRunning || a.outputRetrying || a.retentionBusy {
+		a.mu.Unlock()
+		return PlayerSession{}, errors.New("another station operation is active; finish it before restoring customer editing")
+	}
+	if a.workDir == "" || !sameLocalPath(selected.DirectoryPath, filepath.Join(a.workDir, sessionID)) {
+		a.mu.Unlock()
+		return PlayerSession{}, errors.New("the recovered editing session is outside the configured sessions root")
+	}
+	if timedInterrupted {
+		// Convert only a fully verified, committed timed capture set. An active
+		// timer is never resumed and no staging file is promoted to a capture.
+		current, readErr := session.ReadManifest(selected.DirectoryPath)
+		if readErr != nil || current.Phase != session.PhaseCapturing || current.PhotoSession == nil ||
+			current.PhotoSession.Status != session.PhotoSessionActive ||
+			!current.UpdatedAt.Equal(selected.Manifest.UpdatedAt) ||
+			!current.PhotoSession.StartedAt.Equal(selected.Manifest.PhotoSession.StartedAt) {
+			a.mu.Unlock()
+			return PlayerSession{}, errors.New("the timed session changed during recovery inspection; refresh the recovery list")
+		}
+		// Reconcile the interrupted timed capture boundary. A process may stop
+		// between triggers (no reservation remains) or during one trigger. A
+		// published, fully decoded next JPEG completes that reservation; no JPEG
+		// marks it failed. All other progress mismatches remain inspect-only.
+		reservedIndex := -1
+		for index := range current.PhotoSession.TriggerEvents {
+			trigger := current.PhotoSession.TriggerEvents[index]
+			if trigger.Status != session.PhotoTriggerReserved {
+				continue
+			}
+			if trigger.Shot != current.CompletedShots+1 {
+				a.mu.Unlock()
+				return PlayerSession{}, errors.New("an in-flight timed reservation does not match the next durable shot sequence")
+			}
+			if reservedIndex >= 0 {
+				a.mu.Unlock()
+				return PlayerSession{}, errors.New("multiple in-flight timed reservations are not recoverable")
+			}
+			reservedIndex = index
+		}
+		if current.PhotoSession.SuccessfulStillPhotos != current.CompletedShots {
+			a.mu.Unlock()
+			return PlayerSession{}, errors.New("successful timed photos do not match the durable completed-shot count")
+		}
+		if selected.CompletedShots < current.CompletedShots || selected.CompletedShots > current.CompletedShots+1 {
+			a.mu.Unlock()
+			return PlayerSession{}, errors.New("the recovered capture set does not match durable timed-session progress")
+		}
+		if len(selected.CapturePaths) != selected.CompletedShots {
+			a.mu.Unlock()
+			return PlayerSession{}, errors.New("the recovered timed session has an incomplete committed capture list")
+		}
+		for _, capturePath := range selected.CapturePaths {
+			if validateErr := session.ValidateJPEGFile(capturePath); validateErr != nil {
+				a.mu.Unlock()
+				return PlayerSession{}, fmt.Errorf("validate committed timed capture before recovery: %w", validateErr)
+			}
+		}
+
+		endedAt := time.Now().UTC()
+		if endedAt.Before(current.UpdatedAt) {
+			endedAt = current.UpdatedAt
+		}
+		if reservedIndex < 0 {
+			// A process may exit between two customer triggers, after the last
+			// capture and its succeeded event have already been durably committed.
+			// In that case there is no in-flight reservation to reconcile: the
+			// committed count and successful-photo count must agree exactly.
+			if selected.CompletedShots != current.CompletedShots {
+				a.mu.Unlock()
+				return PlayerSession{}, errors.New("a recovered timed capture has no matching durable trigger reservation")
+			}
+		} else {
+			reserved := &current.PhotoSession.TriggerEvents[reservedIndex]
+			if selected.CompletedShots == current.CompletedShots+1 {
+				reserved.Status = session.PhotoTriggerSucceeded
+				current.PhotoSession.SuccessfulStillPhotos++
+			} else {
+				reserved.Status = session.PhotoTriggerFailed
+			}
+			reserved.CompletedAt = endedAt
+		}
+		current.CompletedShots = selected.CompletedShots
+		if current.PhotoSession.SuccessfulStillPhotos != current.CompletedShots {
+			a.mu.Unlock()
+			return PlayerSession{}, errors.New("reconciled timed photos do not match the committed capture set")
+		}
+		if endedAt.Before(current.PhotoSession.StartedAt) {
+			endedAt = current.PhotoSession.StartedAt
+		}
+		current.PhotoSession.Status = session.PhotoSessionFinalized
+		current.PhotoSession.EndedAt = endedAt
+		current.PhotoSession.TerminationReason = session.PhotoSessionInterrupted
+		current.Phase = session.PhaseEditing
+		current.UpdatedAt = endedAt
+		if writeErr := session.WriteManifest(selected.DirectoryPath, current); writeErr != nil {
+			a.mu.Unlock()
+			return PlayerSession{}, fmt.Errorf("persist interrupted timed-session recovery: %w", writeErr)
+		}
+		rescanned, scanErr := session.InspectRecoveryRoot(a.workDir)
+		if scanErr != nil {
+			a.mu.Unlock()
+			return PlayerSession{}, fmt.Errorf("verify recovered timed session: %w", scanErr)
+		}
+		verified := false
+		for index := range rescanned.Items {
+			if rescanned.Items[index].SessionID == sessionID && rescanned.Items[index].Status == session.RecoveryEditingPending &&
+				validEditingCaptureSet(rescanned.Items[index]) {
+				selected = &rescanned.Items[index]
+				verified = true
+				break
+			}
+		}
+		if !verified {
+			a.mu.Unlock()
+			return PlayerSession{}, errors.New("the timed session was closed, but its editing set did not pass post-recovery verification; original files were preserved")
+		}
+	}
+	previews := make([]string, len(selected.CapturePaths))
+	for index, path := range selected.CapturePaths {
+		previews[index], _ = fileImageDataURL(path)
+	}
+	customerToken, tokenErr := newCustomerSessionToken()
+	if tokenErr != nil {
+		a.mu.Unlock()
+		return PlayerSession{}, fmt.Errorf("generate customer session token: %w", tokenErr)
+	}
+	a.activeProfileSnapshot = selected.Manifest.ProfileSnapshot
+	a.player = PlayerSession{
+		ID: sessionID, CustomerToken: customerToken, State: string(session.Editing),
+		Captured: selected.CompletedShots, Total: selected.ExpectedShots,
+		Message:    "Your previous photos were recovered. Continue reviewing and confirming the edit; no new capture, render or output has been started.",
+		CameraMode: "Recovered session", DemoMode: selected.Manifest.DemoMode,
+		CapturePreviews: previews,
+	}
+	snapshot := clonePlayerSession(a.player)
+	a.mu.Unlock()
+	if controller := a.operatorController(); controller != nil {
+		controller.Lock()
+	}
+	a.emitPlayerSession(snapshot)
 	return snapshot, nil
 }
 
@@ -895,8 +1100,8 @@ func (a *App) ReconcileOrphanedPrinterLock(sessionID string) (PrintLockReconcili
 			return PrintLockReconciliationView{}, fmt.Errorf("upgrade manifest before printer-lock reconciliation: %w", err)
 		}
 	}
-	if manifest.Version != session.ManifestVersion {
-		return PrintLockReconciliationView{}, errors.New("orphaned print lock can only be reconciled with a verified manifest-v3 session")
+	if manifest.Version < session.ManifestVersion || manifest.Version > session.ModularManifestVersion {
+		return PrintLockReconciliationView{}, errors.New("orphaned print lock can only be reconciled with a verified manifest-v3 or manifest-v4 session")
 	}
 
 	var attempt *session.PrintAttempt
@@ -976,4 +1181,57 @@ func (a *App) ReconcileOrphanedPrinterLock(sessionID string) (PrintLockReconcili
 		AttemptID: lockInfo.AttemptID, Status: status, Created: created, Removed: true,
 		Message: "The orphaned kernel lease was claimed and the lock marker was removed. The print outcome remains unverified; inspect the saved queue/document/job and physical printer output before resolving it.",
 	}, nil
+}
+
+func restoreRuntimeConfigFromProfile(runConfig playerRuntimeConfig, snapshot *session.ModularProfileSnapshot) playerRuntimeConfig {
+	if snapshot == nil {
+		return runConfig
+	}
+	cfg := runConfig.stationConfig
+	cfg.Modules = stationconfig.ModuleSettingsSet{
+		Payment:       stationconfig.ModuleSettings{Enabled: snapshot.Modules.Payment.Enabled, Locked: snapshot.Modules.Payment.Locked},
+		PhotoSession:  stationconfig.ModuleSettings{Enabled: snapshot.Modules.PhotoSession.Enabled, Locked: snapshot.Modules.PhotoSession.Locked},
+		OutputEditing: stationconfig.ModuleSettings{Enabled: snapshot.Modules.OutputEditing.Enabled, Locked: snapshot.Modules.OutputEditing.Locked},
+		SaveExport:    stationconfig.ModuleSettings{Enabled: snapshot.Modules.SaveExport.Enabled, Locked: snapshot.Modules.SaveExport.Locked},
+	}
+	cfg.Capture.Shots = snapshot.PhotoSession.StillPhotoQuota
+	cfg.Capture.SessionDuration = time.Duration(snapshot.PhotoSession.DurationNanoseconds).String()
+	cfg.Capture.Countdown = time.Duration(snapshot.PhotoSession.CountdownNanoseconds).String()
+	cfg.Capture.Interval = time.Duration(snapshot.PhotoSession.IntervalNanoseconds).String()
+	cfg.Capture.TriggerSources = append([]string(nil), snapshot.PhotoSession.TriggerSources...)
+	cfg.Capture.Video.Enabled = snapshot.PhotoSession.VideoRecordingEnabled
+	cfg.Camera = stationconfig.CameraSettings{
+		Provider: snapshot.Camera.Provider, Device: snapshot.Camera.Device,
+		Width: snapshot.Camera.Width, Height: snapshot.Camera.Height, FPS: snapshot.Camera.FPS,
+	}
+	cfg.Frame.AllowedPackages = make([]string, len(snapshot.Frames.AllowedPackages))
+	for i, frame := range snapshot.Frames.AllowedPackages {
+		cfg.Frame.AllowedPackages[i] = frame.PackageID
+	}
+	cfg.Frame.DefaultPackage = snapshot.Frames.DefaultPackageID
+	cfg.Frame.AllowedFilterPresets = append([]string(nil), snapshot.Editing.AllowedFilterPresets...)
+	cfg.Frame.DefaultFilterPreset = snapshot.Editing.DefaultFilterPreset
+	cfg.Payment.Mode = snapshot.Payment.Mode
+	cfg.Payment.Verifier.Provider = snapshot.Payment.VerifierProvider
+	cfg.Payment.Verifier.EndpointRef = snapshot.Payment.VerifierEndpointRef
+	cfg.MediaDelivery.Mode = snapshot.SaveExport.MediaDeliveryMode
+	cfg.Export.Local.Enabled = snapshot.SaveExport.LocalEnabled
+	cfg.Export.Cloud.Enabled = snapshot.SaveExport.CloudEnabled
+	cfg.Export.Cloud.Provider = snapshot.SaveExport.CloudProvider
+	cfg.Export.Cloud.TargetRef = snapshot.SaveExport.CloudTargetRef
+	cfg.Export.Printer.Enabled = snapshot.SaveExport.PrinterEnabled
+	cfg.Printer.Enabled = snapshot.SaveExport.PrinterSettingsEnabled
+	cfg.Printer.QueueName = snapshot.SaveExport.PrinterQueue
+	cfg.Printer.MediaForm = snapshot.SaveExport.PrinterMediaForm
+	cfg.Printer.Orientation = snapshot.SaveExport.PrinterOrientation
+	cfg.Printer.Transform.FlipVertical = snapshot.SaveExport.PrinterFlipVertical
+	cfg.Storage.SessionsDir = snapshot.SaveExport.SessionsRoot
+	cfg.Storage.OutputDir = snapshot.SaveExport.LocalOutputRoot
+
+	runConfig.stationConfig = cfg
+	runConfig.profileSnapshot = snapshot
+	runConfig.shotCount = snapshot.PhotoSession.StillPhotoQuota
+	runConfig.countdown = time.Duration(snapshot.PhotoSession.CountdownNanoseconds)
+	runConfig.interval = time.Duration(snapshot.PhotoSession.IntervalNanoseconds)
+	return runConfig
 }

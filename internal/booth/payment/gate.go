@@ -45,7 +45,7 @@ func (DisabledGate) EnsureAuthorized(ctx context.Context, request Request) error
 func NewGate(settings stationconfig.PaymentSettings) (Gate, error) {
 	mode := strings.ToLower(strings.TrimSpace(settings.Mode))
 	switch mode {
-	case stationconfig.PaymentModeDisabled:
+	case stationconfig.PaymentModeDisabled, stationconfig.PaymentModeNotRequired:
 		return DisabledGate{}, nil
 	default:
 		return nil, fmt.Errorf("unsupported payment mode %q", settings.Mode)

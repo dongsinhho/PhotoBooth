@@ -25,9 +25,13 @@ func normalizedMediaDeliveryMode(mode string) string {
 
 func normalizedPaymentMode(mode string) string {
 	if strings.TrimSpace(mode) == "" {
-		return stationconfig.PaymentModeDisabled
+		return stationconfig.PaymentModeNotRequired
 	}
-	return strings.ToLower(strings.TrimSpace(mode))
+	mode = strings.ToLower(strings.TrimSpace(mode))
+	if mode == stationconfig.PaymentModeDisabled {
+		return stationconfig.PaymentModeNotRequired
+	}
+	return mode
 }
 
 func NewSessionManifest(cfg Config) (session.Manifest, error) {
@@ -104,6 +108,7 @@ func NewSessionManifestFromFrameBytes(cfg Config, frameBytes []byte) (session.Ma
 		DemoMode            bool
 		MediaDeliveryMode   string
 		PaymentMode         string
+		ProfileSnapshot     *session.ModularProfileSnapshot
 	}{
 		ConfigSchemaVersion: cfg.ConfigSchemaVersion,
 		FrameConfigPath:     filepath.Clean(framePath),
@@ -119,6 +124,7 @@ func NewSessionManifestFromFrameBytes(cfg Config, frameBytes []byte) (session.Ma
 		DemoMode:            cfg.DemoMode,
 		MediaDeliveryMode:   normalizedMediaDeliveryMode(cfg.MediaDeliveryMode),
 		PaymentMode:         normalizedPaymentMode(cfg.PaymentMode),
+		ProfileSnapshot:     cfg.ProfileSnapshot,
 	}
 	encoded, err := json.Marshal(fingerprintInput)
 	if err != nil {
@@ -132,6 +138,13 @@ func NewSessionManifestFromFrameBytes(cfg Config, frameBytes []byte) (session.Ma
 		frameHash,
 		hex.EncodeToString(fingerprint[:]),
 	)
+	if cfg.ProfileSnapshot != nil {
+		if err := session.ValidateModularProfileSnapshot(cfg.ProfileSnapshot, cfg.CaptureCount); err != nil {
+			return session.Manifest{}, fmt.Errorf("validate modular profile snapshot: %w", err)
+		}
+		manifest.Version = session.ModularManifestVersion
+		manifest.ProfileSnapshot = cfg.ProfileSnapshot
+	}
 	manifest.ConfigSchemaVersion = cfg.ConfigSchemaVersion
 	manifest.CameraProvider = cfg.CameraProvider
 	manifest.CameraDevice = cfg.CameraDevice
@@ -145,7 +158,7 @@ func NewSessionManifestFromFrameBytes(cfg Config, frameBytes []byte) (session.Ma
 	if manifest.MediaDeliveryMode != stationconfig.MediaDeliveryModeLocal {
 		return session.Manifest{}, fmt.Errorf("unsupported media delivery mode %q", cfg.MediaDeliveryMode)
 	}
-	if manifest.PaymentMode != stationconfig.PaymentModeDisabled {
+	if manifest.PaymentMode != stationconfig.PaymentModeNotRequired {
 		return session.Manifest{}, fmt.Errorf("unsupported payment mode %q", cfg.PaymentMode)
 	}
 	return manifest, nil

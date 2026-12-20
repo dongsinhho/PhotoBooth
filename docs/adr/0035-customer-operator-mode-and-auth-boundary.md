@@ -213,7 +213,7 @@ Initial implementation is complete in the shared Go core and the Wails v2 Previe
 
 A partial manual smoke was completed on ShinPc with disposable profiles and synthetic-only mode. Customer Mode startup, a hidden five-tap PB-logo gesture opening the Operator keypad, Cancel removing keypad/submit controls from the accessibility tree, and guest Start remaining visible all passed. The guest synthetic capture/render/local-save flow also passed. The preview remained disabled and did not open the physical camera. The disposable profiles, test credential and synthetic photos were deleted afterwards. Authentication/lock Wails bindings return no credential State, and configured/unconfigured failure cases share one generic authentication error.
 
-Wrong/correct PIN UI, authenticated Settings, Change PIN, Return to booth, live five-minute UI lock and authenticated Exit remain pending manual acceptance. Physical camera/printer and OS-level kiosk acceptance are outside this smoke. See HANDOFF_2026-11-21-operator-mode.md.
+Wrong/correct PIN UI, authenticated Settings, Change PIN, Return to booth, live five-minute UI lock and authenticated Exit remain pending manual acceptance. Physical camera/printer and OS-level kiosk acceptance are outside this smoke. See HANDOFF_LATEST.md.
 
 
 ## First-run PIN setup update (2026-12-05)

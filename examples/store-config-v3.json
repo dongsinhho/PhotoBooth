@@ -1,0 +1,67 @@
+{
+  "schema_version": 3,
+  "camera": {
+    "provider": "fake",
+    "width": 1280,
+    "height": 720,
+    "fps": 30
+  },
+  "capture": {
+    "shots": 3,
+    "countdown": "3s",
+    "interval": "1s",
+    "session_duration": "60s",
+    "trigger_sources": ["touch", "mouse"],
+    "video": {
+      "enabled": false
+    }
+  },
+  "frame": {
+    "config_path": "frames/photo-strip-v1.json",
+    "allowed_packages": [],
+    "default_package": "",
+    "allowed_filter_presets": [],
+    "default_filter_preset": ""
+  },
+  "storage": {
+    "sessions_dir": "../data/sessions",
+    "output_dir": "../data/output",
+    "session_retention_days": 0,
+    "output_retention_days": 0
+  },
+  "media_delivery": {
+    "mode": "local"
+  },
+  "payment": {
+    "mode": "not_required",
+    "qr": {
+      "enabled": false,
+      "payload": "",
+      "label": ""
+    },
+    "verifier": {
+      "provider": "none",
+      "endpoint_ref": ""
+    }
+  },
+  "printer": {
+    "enabled": false,
+    "queue_name": "",
+    "media_form": "",
+    "orientation": "portrait",
+    "transform": {
+      "flip_vertical": false
+    }
+  },
+  "modules": {
+    "payment": {"enabled": false, "locked": true},
+    "photo_session": {"enabled": true, "locked": true},
+    "output_editing": {"enabled": true, "locked": false},
+    "save_export": {"enabled": true, "locked": true}
+  },
+  "export": {
+    "local": {"enabled": true},
+    "cloud": {"enabled": false, "provider": "none", "target_ref": ""},
+    "printer": {"enabled": false}
+  }
+}

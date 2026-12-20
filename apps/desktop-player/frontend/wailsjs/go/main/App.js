@@ -38,12 +38,20 @@ export function CompleteBenchmark(arg1, arg2) {
   return window['go']['main']['App']['CompleteBenchmark'](arg1, arg2);
 }
 
+export function ConfirmPhotoSessionEdit(arg1, arg2) {
+  return window['go']['main']['App']['ConfirmPhotoSessionEdit'](arg1, arg2);
+}
+
 export function ContinueDemoSession(arg1) {
   return window['go']['main']['App']['ContinueDemoSession'](arg1);
 }
 
 export function ContinuePhotoSession(arg1) {
   return window['go']['main']['App']['ContinuePhotoSession'](arg1);
+}
+
+export function ContinueRecoveredPhotoEditing(arg1) {
+  return window['go']['main']['App']['ContinueRecoveredPhotoEditing'](arg1);
 }
 
 export function ContinueRecoveredPhotoSession(arg1) {
@@ -66,6 +74,10 @@ export function DismissPhotoSession(arg1) {
   return window['go']['main']['App']['DismissPhotoSession'](arg1);
 }
 
+export function EndPhotoSession(arg1) {
+  return window['go']['main']['App']['EndPhotoSession'](arg1);
+}
+
 export function ExitKioskMode() {
   return window['go']['main']['App']['ExitKioskMode']();
 }
@@ -74,12 +86,36 @@ export function ExitPhotoBooth() {
   return window['go']['main']['App']['ExitPhotoBooth']();
 }
 
+export function ExportPhoto(arg1) {
+  return window['go']['main']['App']['ExportPhoto'](arg1);
+}
+
 export function FinishDemoSession(arg1) {
   return window['go']['main']['App']['FinishDemoSession'](arg1);
 }
 
+export function GetCustomerFlowConfig() {
+  return window['go']['main']['App']['GetCustomerFlowConfig']();
+}
+
 export function GetFramePackageState() {
   return window['go']['main']['App']['GetFramePackageState']();
+}
+
+export function GetGuestPhotoDownload(arg1) {
+  return window['go']['main']['App']['GetGuestPhotoDownload'](arg1);
+}
+
+export function GetLANDeliverySelection() {
+  return window['go']['main']['App']['GetLANDeliverySelection']();
+}
+
+export function GetLANListenerStatus() {
+  return window['go']['main']['App']['GetLANListenerStatus']();
+}
+
+export function GetPhotoSessionEditingOptions(arg1) {
+  return window['go']['main']['App']['GetPhotoSessionEditingOptions'](arg1);
 }
 
 export function GetPlayerSettings() {
@@ -110,8 +146,16 @@ export function IsKioskMode() {
   return window['go']['main']['App']['IsKioskMode']();
 }
 
+export function ListExportablePhotos() {
+  return window['go']['main']['App']['ListExportablePhotos']();
+}
+
 export function ListInterruptedPhotoSessions() {
   return window['go']['main']['App']['ListInterruptedPhotoSessions']();
+}
+
+export function ListLANInterfaces() {
+  return window['go']['main']['App']['ListLANInterfaces']();
 }
 
 export function LockOperatorMode() {
@@ -132,6 +176,10 @@ export function OperatorSetupRequired() {
 
 export function Ping(arg1) {
   return window['go']['main']['App']['Ping'](arg1);
+}
+
+export function PreviewPhotoSessionEdit(arg1, arg2) {
+  return window['go']['main']['App']['PreviewPhotoSessionEdit'](arg1, arg2);
 }
 
 export function PreviewRetentionCleanup() {
@@ -186,8 +234,16 @@ export function RollbackActiveFrame() {
   return window['go']['main']['App']['RollbackActiveFrame']();
 }
 
+export function SaveLANDeliverySelection(arg1) {
+  return window['go']['main']['App']['SaveLANDeliverySelection'](arg1);
+}
+
 export function SavePlayerSettings(arg1) {
   return window['go']['main']['App']['SavePlayerSettings'](arg1);
+}
+
+export function SetLANListenerEnabled(arg1) {
+  return window['go']['main']['App']['SetLANListenerEnabled'](arg1);
 }
 
 export function SetSmbAdminEnabled(arg1, arg2, arg3, arg4) {
@@ -228,6 +284,10 @@ export function ToggleKioskMode() {
 
 export function TouchOperatorActivity() {
   return window['go']['main']['App']['TouchOperatorActivity']();
+}
+
+export function TriggerPhotoCapture(arg1, arg2) {
+  return window['go']['main']['App']['TriggerPhotoCapture'](arg1, arg2);
 }
 
 export function UninstallFramePackage(arg1, arg2) {

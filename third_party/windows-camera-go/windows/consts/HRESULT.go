@@ -29,6 +29,7 @@ const (
 	E_POINTER       HRESULT = 0x80004003
 	E_UNEXPECTED    HRESULT = 0x8000FFFF
 	ERROR_NOT_FOUND HRESULT = 0x80070490 // #define ERROR_NOT_FOUND 1168L
+	MF_E_SHUTDOWN   HRESULT = 0xC00D3E85 // Media Foundation object has already been shut down.
 )
 
 type HResultError struct {

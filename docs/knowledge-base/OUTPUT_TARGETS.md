@@ -1,6 +1,6 @@
 # Output Targets
 
-**Status:** Coordinator and local-storage target implemented; isolated Windows GDI printer target and durable intent/recovery wrapper implemented and tested against a DS-RX1 virtual queue. Physical printer acceptance and guest-session integration remain open.
+**Status (2026-12-13 audit):** The durable local JPEG publication/recovery foundation is implemented and has passed software/UI acceptance paths. This does not yet close the broader Local Save & Export product scope: a separate user-directed export operation is not implemented. Retention is an explicit operator preview/confirmation workflow. LAN is contract-only (ADR 0039); no listener, grants, QR or guest download exists. Cloud implementation is paused until local save/export and LAN are accepted. Physical printer/media acceptance remains open.
 
 ## Intent
 
@@ -20,7 +20,7 @@ The Go package is internal/booth/output.
 - WindowsPrinter uses GDI/Winspool to submit the finalized JPEG through the installed driver; it is an isolated Windows target.
 - DurablePrinter persists a manifest-v3 intent before submission and the queued/job ID afterward; known pre-acceptance failures are failed, ambiguous outcomes are uncertain and block resubmission.
 
-The default CLI and Wails guest workflow still configure only the local-storage target. The Windows GDI target has been exercised through a separate synthetic smoke tool against the DS-RX1 virtual queue. This is software/virtual-port evidence only, not physical printer integration.
+The root CLI and demo sessions remain local-only. Wails real-camera sessions can opt into a local-plus-durable-printer coordinator through operator-managed StoreConfig; the printer remains disabled by default. The Windows GDI target has been exercised through synthetic smoke tests against the DS-RX1 virtual queue. This is software/virtual-port evidence only, not physical printer integration.
 
 ## Status and lifecycle semantics
 
@@ -50,7 +50,7 @@ No successful target is rolled back if a sibling target fails. The coordinator d
 2. Run physical acceptance for layout/crop, dimensions, color, margins, cut, repeatability, paper-out/cover-open, disconnect/offline behavior and recovery.
 3. Only after physical acceptance, decide whether to wire DurablePrinter into the approved Windows Preview guest workflow. Keep printer configuration disabled by default and do not auto-retry. The Windows version-1 lock reconciliation path is implemented; pre-lease/legacy/corrupt/partial locks remain inspect-only.
 4. Evaluate native Ubuntu/Linux printer driver support on a native Ubuntu host separately.
-5. Keep LAN/cloud photo delivery as a separate module; it must not become another name for local saving or printer output.
+5. Implement LAN/self-hosted cloud delivery only after defining the server API, authentication, token scope/expiry/revocation, TLS/trusted-network exposure, retention/deletion, quotas and guest-consent policy. It must remain independent from local saving and printer output.
 
 
 ## Hardware inventory update (2026-11-01)
@@ -165,3 +165,170 @@ Read-only DS-RX1 virtual driver inspection on ShinPc found exact forms including
 Validation for this software step: config/output tests PASS; Wails dispatcher/demo/default/output-message tests PASS; DS-RX1 virtual media-form smoke PASS. Full root/Wails tests, vet, cross-builds and Wails production build are recorded in the 2026-11-20 handoff continuation.
 
 **Still pending:** physical printer/model and media kit selection, paper/color/cut/repeatability/offline/failure/duplicate acceptance, and native Ubuntu printer-driver runtime evaluation. DS-RX1 virtual evidence does not close any of those gates. Keep `printer.enabled=false` in the default StoreConfig.
+
+
+## Customer result delivery status (2026-12-13)
+
+The Customer Mode result screen now renders per-target outcomes using a deliberately small guest-safe vocabulary. Local storage is shown as saved or needing operator recovery. A printer target is shown as sent to the Windows printer queue, explicitly noting that queue acceptance does not confirm paper output; failed/cancelled/timed-out printer outcomes ask the guest to contact the operator. The screen does not expose local filesystem paths, queue names, spooler job IDs, driver errors or operator recovery actions. Operator Mode retains the detailed printer attempt/reconciliation panel.
+
+The Wails real-camera path already constructs the independent local + durable printer coordinator when the operator explicitly enables the Windows printer profile. Demo and CLI paths remain local-only; default printer configuration remains disabled. Physical paper/media acceptance remains pending.
+
+
+## LAN session delivery contract (2026-12-13)
+
+ADR [0039](../adr/0039-lan-session-media-delivery-contract.md) now defines the first LAN/self-hosted delivery boundary: local save first; one finalized JPEG per opaque session-scoped token; digest-only token persistence; short expiry/revocation; no directory listing or public grant-management API; opt-in selected-interface binding; and no automatic media deletion. LAN delivery failure is independent from local save and must never trigger recapture/re-render.
+
+This is a contract decision, not an implemented feature. Product owner confirmed two optional paths: (1) direct LAN delivery over HTTP for stores that explicitly accept the trusted/isolated-LAN risk, with no domain or Internet requirement; and (2) an additional PhotoBooth-hosted cloud storage/download service using trusted HTTPS on a shared PhotoBooth domain. A store-owned custom domain is optional, not mandatory. LAN and cloud may be enabled together; local save remains mandatory. The shared cloud domain does not make private LAN addresses reachable or solve LAN DNS. LAN hosting topology, trusted-client/firewall UX and explicit HTTP-risk acknowledgement remain pre-implementation gates. The hosted-cloud service boundary is now defined in [ADR 0040](../adr/0040-photobooth-hosted-cloud-media-service.md): one-time station enrollment, tenant isolation, immutable JPEG upload with digest/idempotency, shared-domain short-lived guest grants, private object storage, quota/hard-stop billing, retention/deletion and durable retry/outbox. Provider, hosting region, exact API schemas and implementation remain future decisions. Runtime remains local-only: no listener, QR endpoint or cloud uploader exists.
+
+
+## Self-hosted cloud deployment boundary
+
+The optional PhotoBooth cloud service is self-hosted 100% by the project owner. API, database, media storage, workers and backups are under project-owner control; no managed cloud storage/database/SaaS dependency is required. Shops consume the service without operating it. See ADR 0041; exact deployment technologies remain proposed, not selected.
+
+
+### Self-hosted cloud identity implementation (2026-12-13)
+
+The first identity API slice exists in `cmd/cloud-service` / `internal/cloudservice`: tenant bootstrap and private platform provisioning, account Argon2id authentication, tenant-scoped store management, one-time station pairing, Ed25519 challenge authentication, short-lived digest-only bearer sessions and station revocation. The service defaults to loopback. This is not yet a booth-enabled or public production feature: booth OS key storage, shop account UI, PostgreSQL-backed tenant-isolation/concurrency tests, TLS reverse proxy, media storage and guest download are still pending. See ADR 0040 and ADR 0041.
+
+
+## Local Save & Export readiness audit (2026-12-13)
+
+### Local Save ? implemented foundation, not yet full product acceptance
+
+Verified in source:
+- `internal/booth/output/local.go` publishes the finalized JPEG into a session-scoped output directory. It validates the session ID and source file, validates local storage roots/children, writes to a same-directory temporary file, copies with context cancellation, syncs and closes before publication, and uses no-replace publication for the normal dispatcher path.
+- The workflow preserves capture JPEGs and `rendered.jpg` in the session workspace. A local-output failure does not delete those sources or roll back a successful sibling target.
+- `internal/booth/output/retry.go` validates the session/capture/render files and retries only the local copy; it rejects symlinks, overlapping roots and overwrites, and does not recapture or rerender.
+- Disk-full/quota errors are classified and surfaced with recovery guidance. Fault-injection tests cover create/write/sync/close/rename failures and source preservation.
+- The Wails customer flow has already passed a physical B525 capture/edit/local-save journey. A separate UI retry smoke has exercised a controlled output-path failure and save-only recovery.
+
+Not yet proven / remaining local acceptance:
+- Full end-to-end local-save acceptance for every supported module combination and both editing-enabled/auto-compose modes after the latest modular changes.
+- Restart/crash recovery at each local publication boundary in the actual Wails process, beyond existing targeted recovery tests; hard power-loss durability is not claimed.
+- Destination-volume exhaustion and quota behavior on real target filesystems; current evidence is fault injection, not physically filling a disk.
+- Operator-visible storage health/free-space warning and an explicit low-disk operational policy are not established by this audit.
+- A documented, operator-understandable storage layout and backup/export recovery procedure should be finalized before release.
+
+### Export ? currently only inspection/reveal, not a distinct export workflow
+
+- `OpenPhotoOutputFolder` reveals the saved `photo.jpg` in Windows Explorer and requires Operator Mode.
+- `OpenPhotoSessionFolder` opens the session workspace for read-only inspection and requires Operator Mode.
+- These operations do not copy an image to a user-selected destination, provide a Save As flow, export multiple selected images, or offer a customer-facing file transfer.
+- The finalized output currently produced by this pipeline is JPEG. PNG conversion, selectable export formats, bulk export and destination collision policy are not established as product decisions or implemented capabilities.
+
+Proposed first export slice (requires product-owner confirmation before implementation):
+1. Operator-initiated **Export image?** for the finalized JPEG, using a native Save File dialog and a user-selected destination (including removable storage when mounted/available).
+2. Copy the already finalized local JPEG; do not recapture, rerender, mutate the source or invoke printer/network targets.
+3. Validate the exact source under the configured output root; write to a temporary file in the destination directory and publish without overwriting an existing file unless the operator explicitly confirms replacement.
+4. Report export success/failure independently; an export failure never changes the session's Local Save result.
+5. Keep customer-to-phone transfer as LAN Delivery, not by exposing filesystem paths or a customer Save As dialog inside kiosk mode.
+6. JPEG-only for the first slice. PNG conversion, originals/bulk selection and customer export remain out of scope until explicitly approved.
+
+### Retention boundary
+
+`internal/booth/retention` implements a conservative plan/apply flow. A zero-day policy disables cleanup; enabled cleanup validates distinct local roots, scans only recognized session IDs/layouts, skips unknown/symlinked entries, fingerprints candidates, and requires the exact plan to be rebuilt/confirmed before deletion. This is an explicit operator maintenance action, not automatic post-download cleanup. Retention settings and preview/confirmation remain authoritative; export or LAN token expiry must never delete local files.
+
+### Required exit gates before LAN
+
+- Local Save tests pass for editing ON and OFF, successful and failed target combinations, cancellation, restart recovery and no-overwrite.
+- Verify all committed originals, edit recipe/session metadata, rendered output and final local JPEG remain consistent and recoverable.
+- Operator can inspect/reveal the final image and session artifacts without exposing paths to Customer Mode.
+- Retention dry-run and apply are validated against disposable fixtures; unknown files and unrelated sessions are preserved.
+- The approved Export workflow (or explicit decision to defer standalone export) has implementation and acceptance evidence.
+
+LAN implementation must start only after these gates. Cloud work is paused and must not be treated as a dependency for LAN.
+
+
+### F1 targeted workflow verification ? 2026-12-13
+
+Added explicit end-to-end workflow tests in `internal/booth/workflow/editing_test.go`:
+- `TestEditingEnabledFiveCapturesThreeSelectedFinalizeAndSaveLocally`: captures five originals with Output Editing enabled, selects three for a three-slot frame, finalizes the immutable recipe, verifies all five originals remain, verifies `rendered.jpg`, checks manifest quota/recipe/finalized phase, and verifies the final local JPEG exists.
+- `TestEditingDisabledAutoComposesAndSavesLocally`: disables Output Editing, captures the complete three-photo quota into the matching three-slot default frame, verifies automatic recipe selection, all originals, rendered artifact, finalized manifest and final local JPEG; compares published JPEG bytes with `rendered.jpg`.
+
+Validation on ShinPc:
+- `go test -count=1 ./internal/booth/workflow`: PASS.
+- `go test -count=1 ./internal/booth/output ./internal/booth/retention ./internal/booth/workflow`: PASS (run before adding the two new workflow tests; workflow package was rerun after additions).
+- Desktop Wails targeted tests `TestCustomerEditingFlowWithSecondaryFrameAndCrashRecovery` and `TestCustomerFlowConfigReflectsEnabledModulesWithoutOperatorLogin` with `-tags webkit2_41`: PASS.
+- `go vet ./internal/booth/workflow ./internal/booth/output ./internal/booth/retention`: PASS.
+- `git diff --check` on touched code/docs: PASS (only existing LF/CRLF normalization warning for OUTPUT_TARGETS.md).
+
+This closes the targeted software-test gap for the two module branches, not the entire F1 release gate. Manual Wails kiosk acceptance for both module states, real-device restart/power-loss testing, actual low-disk behavior, and retention operator preview/apply acceptance remain open. No hard power-loss or physical disk exhaustion claim is made.
+
+### F1 acceptance update ? 2026-12-13
+
+Product-owner confirmation: the manual Wails kiosk journey for both Output Editing ON and OFF has now been run and works. The two branch-specific workflow tests added in checkpoint 59 remain passing.
+
+Additional validation on ShinPc:
+- `go test -count=1 ./internal/booth/output ./internal/booth/retention ./internal/booth/workflow`: PASS.
+- `go vet ./internal/booth/output ./internal/booth/retention ./internal/booth/workflow`: PASS.
+- Desktop Wails retention/recovery tests (`go test -count=1 -tags webkit2_41 -run 'Test.*(Retention|Recovery)' .`): PASS.
+- Existing retention tests exercise dry-run non-mutation, exact digest confirmation, stale/changed candidate rejection, recognized-layout-only cleanup, symlink/unknown/incomplete/temp preservation and finalized-session snapshot verification. Wails app tests exercise preview/apply and confirmation guards using test fixtures.
+- Existing workflow/Wails recovery tests exercise interrupted-session discovery/resume and output consistency. These are automated restart-recovery simulations; no hard power-loss durability claim is made.
+
+F1 disposition: the requested editing ON/OFF kiosk acceptance is PASS; automated local publication, recovery and retention safeguards are PASS. F1 software/functional scope is accepted and work may proceed to F2. Remaining pre-release operational checks are actual destination-volume exhaustion/quota behavior, hard power-loss testing, and a human visual walkthrough of the retention settings/confirmation UI. These are explicitly residual operational acceptance, not claimed as passed. Physical printer acceptance remains independent and pending.
+
+### F2 implementation foundation ? 2026-12-13
+
+A first backend slice has been added, but F2 is not complete or accepted:
+- `internal/booth/output.ExportJPEG` copies an existing finalized JPEG only, validates source/destination and JPEG extension, preserves the local source, checks cancellation, writes and syncs a same-directory temporary file, then atomically publishes with no-replace hard-link semantics.
+- The Wails `ExportPhoto` method is Operator-only, validates the finalized session output, opens a native Save dialog and delegates to the export helper. A path-injected helper supports deterministic tests.
+- Tests cover byte-identical export, source preservation, no-overwrite, source alias rejection, invalid extension, cancellation and missing/invalid session.
+
+Important compatibility limitation discovered: atomic hard-link publication is not supported by every removable filesystem (notably some FAT/exFAT configurations). The current helper fails safely on unsupported filesystems rather than falling back to a non-atomic or overwrite-prone rename. Therefore removable-media compatibility is NOT yet accepted. A filesystem-independent no-replace publication strategy (or an explicitly approved alternative) and an Operator Mode UI entry point are still required. No PNG, bulk or original-capture export is included.
+
+Validation on ShinPc:
+- `go test -count=1 ./internal/booth/output`: PASS.
+- `go test -count=1 ./internal/booth/output ./internal/booth/retention ./internal/booth/workflow`: PASS.
+- Desktop `go vet .`: PASS.
+- Desktop targeted tests including `TestExportPhotoToPath`, customer editing/recovery and retention/recovery (`-tags webkit2_41`): PASS.
+- `go vet` for output/retention/workflow: PASS.
+
+Next F2 tasks: design and test atomic no-replace publication on Windows and Ubuntu for common removable filesystems; add an Operator Mode UI action that selects a completed session and invokes Export; run native-dialog/manual acceptance with a removable drive; verify cancellation, existing-name collision and unplug/failure behavior. Keep F2 open until those gates pass.
+
+## F2 implementation update - 2026-12-13 (supersedes earlier F2 foundation notes)
+
+The current working tree now contains the next F2 implementation slice:
+- `internal/booth/output.ExportJPEG` writes and syncs a temporary file in the destination directory, then calls a platform-specific no-replace publisher.
+- Windows uses `MoveFile` for same-directory publication without replacing an existing target. Linux uses `renameat2(RENAME_NOREPLACE)`. Other platforms retain a conservative hard-link fallback.
+- Operator Settings contains an Export saved photos panel with refreshable session selection. The list exposes session IDs, saved timestamps and file sizes, not filesystem paths. Both listing and export APIs enforce Operator Mode.
+- The native Save dialog copies the already-finalized JPEG only. Cancellation is a no-op; export does not mutate local session state or Local Save status.
+
+Validation on ShinPc (Windows): root full tests PASS; desktop Wails full tests PASS; root and desktop `go vet` PASS; frontend production build PASS; Windows desktop compile PASS; Linux/amd64 output-test cross-compile PASS (compile only, not runtime acceptance); `git diff --check` PASS after generated `models.ts` whitespace cleanup.
+
+F2 remains OPEN. Windows removable-media runtime behavior and Linux FAT/exFAT runtime compatibility have not been manually verified. No physical removable drive was available in the inspected environment. Native Save-dialog cancellation, existing-name collision, unplug/failure recovery and visual Operator Mode acceptance still require a manual kiosk test. Do not claim USB acceptance or F2 completion. Keep F3 LAN and Cloud paused until F2 is accepted.
+## F2 checkpoint and current delivery boundary — 2026-12-13
+
+The current working tree contains the Operator-only standalone JPEG Export implementation. Operator Settings can list finalized local JPEG sessions and invoke a native Save dialog. Export copies the already-finalized JPEG, uses platform-specific no-replace publication, and does not mutate Local Save or session artifacts. Both listing and export APIs require Operator Mode.
+
+Customer Mode intentionally has no standalone Export panel or arbitrary destination picker. This is the approved F2/F3 boundary, not a missing permission or UI regression. Customer-to-phone delivery belongs to F3 LAN Delivery: after local publication, the customer should receive a session-scoped QR/link to download only their finalized JPEG. Do not expose operator filesystem paths, session browsing or native Save dialogs to customers.
+
+Validation on ShinPc (Windows): root go test -count=1 ./... PASS; root go vet ./... PASS; desktop Wails go test -count=1 -tags webkit2_41 ./... PASS; desktop Wails go vet -tags webkit2_41 ./... PASS; frontend npm run build PASS; Windows desktop go build -tags webkit2_41 PASS; git diff --check PASS after removing trailing whitespace in generated Wails models.ts. Linux/amd64 output test cross-compilation was previously verified, but it is not Linux runtime acceptance.
+
+F2 remains OPEN pending manual kiosk/native Save dialog acceptance, cancellation, existing-target collision, removable-media write on Windows and Ubuntu FAT/exFAT, and unplug/failure behavior. Keep F3 LAN implementation paused until F2 acceptance. F1 Local Save software/functional scope remains accepted; physical printer acceptance and hard power-loss/actual disk-exhaustion checks remain separate pre-release operational items.
+### F2 Operator Export manual test update and F3 backend start - 2026-12-16
+
+The product owner manually tested Export from Operator Mode on the Windows kiosk and confirmed the exported image file is created normally and opens as an image. The primary Export happy path is accepted on this environment. This does not establish removable-media or Ubuntu FAT/exFAT compatibility; cancellation, existing-target collision and unplug/failure remain separate edge acceptance.
+
+F3 backend foundation is now present in `internal/booth/delivery`: 256-bit opaque guest token generation, digest-only token persistence, one finalized JPEG per grant, 15-minute default / 24-hour maximum expiry, persistent revocation, three-download limit, JPEG digest/size verification, exact attachment streaming, trusted-subnet filtering, bounded concurrency/rate limits and explicit private-address listener binding. Unauthorized-subnet clients receive generic 404. Delivery tests/vet pass.
+
+Not yet integrated: operator network-interface/subnet selection, HTTP risk acknowledgement, Windows/Linux firewall setup, Wails listener lifecycle, finalized-session resolver, customer QR/link UI and mobile-device acceptance. `media_delivery.mode` remains local; no listener or guest QR is active. F3 is only at backend-foundation stage. Keep Cloud paused.
+
+### F3 topology and interface-discovery update — 2026-12-17
+
+The first LAN release will be station-hosted on the booth computer; a separate store LAN node is deferred to avoid extra hardware and deployment complexity. This remains conditional on bounded-resource/kiosk-soak acceptance. LAN stays disabled by default and Local Save remains the mandatory first target.
+
+The first discovery API lists active non-loopback private IPv4 interface candidates and their derived CIDRs. It is Operator-only and read-only: no listener, firewall rule or delivery mode is enabled. Generic discovery may include virtual adapters, so the Operator must explicitly select and confirm the intended guest network. Next work is the Operator selection/risk-acknowledgement UI, persisted policy, narrow platform firewall integration, and listener lifecycle. No customer QR is available yet.
+
+### F3 Operator LAN network configuration — 2026-12-17
+
+Operator Settings now expose active private IPv4 candidates and allow saving one booth interface/address/trusted subnet after explicit HTTP risk acknowledgement. The backend revalidates the current interface and subnet before saving; config validation rejects incomplete or public/mismatched selections. This is only a saved policy. LAN mode remains `local`; no port, firewall rule, listener, grant or Customer QR is created. Manual kiosk UI and restart-persistence acceptance remains pending.
+
+The UI restores HTTP acknowledgement only when interface index, name, address and subnet still match the current network. Selecting a different network requires a fresh acknowledgement. Native Windows UI Automation verified saving and reloading the settings across a kiosk process restart and confirmed the controls are hidden from customers. The LAN service requires scoped firewall success before binding and has rollback and stop-order coverage using an injected firewall adapter. [ADR 0039](../adr/0039-lan-session-media-delivery-contract.md)
+
+### F3 scoped firewall and Operator listener controls
+
+Live scope and cleanup tests passed on Windows Defender Firewall and Ubuntu 24.04 UFW/netfilter in an isolated WSL2 network namespace. Operator Settings can explicitly start and stop the listener for the current process on the saved private IPv4 address with TCP port 8765. Starting requires OS permission to manage the scoped rule. Normal startup stays local-only. Guest grants, links, QR codes and native Ubuntu kiosk acceptance remain open. [ADR 0039](../adr/0039-lan-session-media-delivery-contract.md)
+
+### F3 session-scoped guest QR
+
+With the LAN listener explicitly running, the customer result screen shows a QR after successful Local Save. The grant can retrieve only the finalized JPEG for that session and expires after 15 minutes or three downloads. The listener verifies the finalized session manifest and the bytes bound to the grant. The QR disappears from the kiosk on expiry or when the customer leaves the result. LAN failures are independent of Local Save. Windows LAN downloads passed on iPhone Camera/Safari. Android is deferred and native Ubuntu kiosk acceptance remains open. [ADR 0039](../adr/0039-lan-session-media-delivery-contract.md)

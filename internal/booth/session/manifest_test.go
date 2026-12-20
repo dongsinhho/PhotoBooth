@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -658,5 +659,561 @@ func TestManifestV2RequiresExplicitDeliveryAndPaymentPolicies(t *testing.T) {
 	missingPayment.PaymentMode = ""
 	if err := ValidateManifest(missingPayment); err == nil || !strings.Contains(err.Error(), "payment_mode") {
 		t.Fatalf("missing payment policy error=%v, want payment_mode rejection", err)
+	}
+}
+
+func validModularProfileSnapshotForTest() *ModularProfileSnapshot {
+	return &ModularProfileSnapshot{
+		SchemaVersion: ModularProfileSchemaVersion,
+		Modules: ModuleSettingsSnapshot{
+			PhotoSession:  ModulePolicySnapshot{Enabled: true, Locked: true},
+			OutputEditing: ModulePolicySnapshot{Enabled: true, Locked: false},
+			SaveExport:    ModulePolicySnapshot{Enabled: true, Locked: true},
+		},
+		PhotoSession: PhotoSessionSnapshot{
+			DurationNanoseconds: int64(60 * time.Second), StillPhotoQuota: 3,
+			CountdownNanoseconds: int64(3 * time.Second), IntervalNanoseconds: int64(time.Second),
+			TriggerSources: []string{"touch", "mouse"},
+		},
+		Camera: CameraProfileSnapshot{
+			Provider: "fake", Width: 1280, Height: 720, FPS: 30,
+			StillCaptureAvailable: true,
+		},
+		Frames: FrameSelectionSnapshot{
+			UsingLegacyFrame:       true,
+			LegacyDefinitionSHA256: strings.Repeat("a", 64),
+		},
+		Payment: PaymentProfileSnapshot{Mode: "not_required"},
+		SaveExport: SaveExportProfileSnapshot{
+			SessionsRoot:    "C:\\PhotoBooth\\sessions",
+			LocalOutputRoot: "C:\\PhotoBooth\\output",
+			LocalEnabled:    true, MediaDeliveryMode: "local",
+		},
+	}
+}
+
+func TestVersion4ManifestPersistsImmutableModularProfileSnapshot(t *testing.T) {
+	sessionDir := filepath.Join(t.TempDir(), recoveryTestID)
+	if err := os.MkdirAll(sessionDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	manifest := recoveryTestManifest()
+	manifest.Version = ModularManifestVersion
+	manifest.FrameSnapshotFile = FrameSnapshotFileName
+	manifest.FrameSnapshotSHA256 = manifest.FrameConfigSHA256
+	manifest.ProfileSnapshot = validModularProfileSnapshotForTest()
+	manifest.ProfileSnapshot.Frames.LegacyDefinitionSHA256 = manifest.FrameConfigSHA256
+	if err := WriteManifest(sessionDir, manifest); err != nil {
+		t.Fatalf("write modular manifest: %v", err)
+	}
+	got, err := ReadManifest(sessionDir)
+	if err != nil {
+		t.Fatalf("read modular manifest: %v", err)
+	}
+	if got.Version != ModularManifestVersion || got.ProfileSnapshot == nil {
+		t.Fatalf("modular profile snapshot was not persisted: %+v", got)
+	}
+	if got.ProfileSnapshot.PhotoSession.StillPhotoQuota != got.ExpectedShots {
+		t.Fatalf("snapshot quota does not match expected shots: %+v", got.ProfileSnapshot.PhotoSession)
+	}
+}
+
+func TestVersion4ManifestRejectsMissingOrInvalidProfileSnapshot(t *testing.T) {
+	manifest := recoveryTestManifest()
+	manifest.Version = ModularManifestVersion
+	manifest.FrameSnapshotFile = FrameSnapshotFileName
+	manifest.FrameSnapshotSHA256 = manifest.FrameConfigSHA256
+	if err := ValidateManifest(manifest); err == nil {
+		t.Fatal("version-4 manifest without a modular profile snapshot must be rejected")
+	}
+	manifest.ProfileSnapshot = validModularProfileSnapshotForTest()
+	manifest.ProfileSnapshot.Frames.LegacyDefinitionSHA256 = manifest.FrameConfigSHA256
+	manifest.ProfileSnapshot.Frames.LegacyDefinitionSHA256 = "invalid"
+	if err := ValidateManifest(manifest); err == nil {
+		t.Fatal("version-4 manifest with an invalid frame digest must be rejected")
+	}
+}
+
+func TestModularProfileAllowsSecondaryFrameSlotCountDifferentFromQuota(t *testing.T) {
+	snapshot := validModularProfileSnapshotForTest()
+	snapshot.Frames = FrameSelectionSnapshot{
+		DefaultPackageID: "strip-classic",
+		AllowedPackages: []FramePackageSnapshot{
+			{PackageID: "strip-classic", Version: "1.0.0", DefinitionPath: "frames/strip/1/definition.json", AssetFile: "frame-package-000.json", DefinitionSHA256: strings.Repeat("a", 64), SlotCount: 3},
+			{PackageID: "grid-five", Version: "2.0.0", DefinitionPath: "frames/grid/2/definition.json", AssetFile: "frame-package-001.json", DefinitionSHA256: strings.Repeat("b", 64), SlotCount: 5},
+		},
+	}
+	if err := ValidateModularProfileSnapshot(snapshot, 3); err != nil {
+		t.Fatalf("secondary frame with a different slot count should be accepted: %v", err)
+	}
+	snapshot.Frames.AllowedPackages[0].SlotCount = 4
+	if err := ValidateModularProfileSnapshot(snapshot, 3); err == nil {
+		t.Fatal("default frame slot count must match the still-photo quota")
+	}
+}
+
+func TestModularProfileDoesNotInventSessionDurationMaximum(t *testing.T) {
+	snapshot := validModularProfileSnapshotForTest()
+	snapshot.PhotoSession.DurationNanoseconds = int64(30 * time.Minute)
+	if err := ValidateModularProfileSnapshot(snapshot, 3); err != nil {
+		t.Fatalf("positive duration beyond countdown/interval limit should remain valid until product maximum is decided: %v", err)
+	}
+}
+
+func TestVersion4ManifestPersistsTimedPhotoSessionRuntime(t *testing.T) {
+	manifest := recoveryTestManifest()
+	manifest.Version = ModularManifestVersion
+	manifest.FrameSnapshotFile = FrameSnapshotFileName
+	manifest.FrameSnapshotSHA256 = manifest.FrameConfigSHA256
+	manifest.ProfileSnapshot = validModularProfileSnapshotForTest()
+	manifest.ProfileSnapshot.Frames.LegacyDefinitionSHA256 = manifest.FrameConfigSHA256
+	started := manifest.CreatedAt.Add(time.Minute)
+	manifest.UpdatedAt = started
+	manifest.PhotoSession = &PhotoSessionRuntimeSnapshot{
+		Status:              PhotoSessionActive,
+		DurationNanoseconds: manifest.ProfileSnapshot.PhotoSession.DurationNanoseconds,
+		StillPhotoQuota:     manifest.ExpectedShots,
+		CameraReadyAt:       started,
+		StartedAt:           started,
+	}
+	if err := ValidateManifest(manifest); err != nil {
+		t.Fatalf("validate active timed session: %v", err)
+	}
+	dir := filepath.Join(t.TempDir(), manifest.SessionID)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteManifest(dir, manifest); err != nil {
+		t.Fatalf("write timed manifest: %v", err)
+	}
+	got, err := ReadManifest(dir)
+	if err != nil {
+		t.Fatalf("read timed manifest: %v", err)
+	}
+	if got.PhotoSession == nil || got.PhotoSession.Status != PhotoSessionActive ||
+		!got.PhotoSession.StartedAt.Equal(started) || got.PhotoSession.StillPhotoQuota != manifest.ExpectedShots {
+		t.Fatalf("timed photo-session runtime was not persisted: %+v", got.PhotoSession)
+	}
+}
+
+func TestVersion4ManifestValidatesTimedPhotoSessionRuntime(t *testing.T) {
+	base := recoveryTestManifest()
+	base.Version = ModularManifestVersion
+	base.FrameSnapshotFile = FrameSnapshotFileName
+	base.FrameSnapshotSHA256 = base.FrameConfigSHA256
+	base.ProfileSnapshot = validModularProfileSnapshotForTest()
+	base.ProfileSnapshot.Frames.LegacyDefinitionSHA256 = base.FrameConfigSHA256
+	started := base.CreatedAt.Add(time.Minute)
+	base.PhotoSession = &PhotoSessionRuntimeSnapshot{
+		Status:                PhotoSessionFinalized,
+		DurationNanoseconds:   base.ProfileSnapshot.PhotoSession.DurationNanoseconds,
+		StillPhotoQuota:       base.ExpectedShots,
+		CameraReadyAt:         started,
+		StartedAt:             started,
+		EndedAt:               started.Add(time.Duration(base.ProfileSnapshot.PhotoSession.DurationNanoseconds)),
+		TerminationReason:     PhotoSessionDurationExpired,
+		SuccessfulStillPhotos: 1,
+		TriggerEvents: []PhotoTriggerRecord{{
+			EventID: "touch-001", Source: "touch", OccurredAt: started.Add(time.Second),
+			Shot: 1, Status: PhotoTriggerSucceeded, CompletedAt: started.Add(2 * time.Second),
+		}},
+	}
+	base.Phase = PhaseCapturing
+	base.CompletedShots = 1
+	base.UpdatedAt = base.PhotoSession.EndedAt
+	if err := ValidateManifest(base); err != nil {
+		t.Fatalf("valid finalized timed session rejected: %v", err)
+	}
+
+	bad := base
+	copyRuntime := *base.PhotoSession
+	bad.PhotoSession = &copyRuntime
+	bad.PhotoSession.DurationNanoseconds++
+	if err := ValidateManifest(bad); err == nil {
+		t.Fatal("runtime duration differing from immutable profile was accepted")
+	}
+
+	bad = base
+	copyRuntime = *base.PhotoSession
+	bad.PhotoSession = &copyRuntime
+	bad.PhotoSession.TriggerEvents = append([]PhotoTriggerRecord(nil), copyRuntime.TriggerEvents...)
+	bad.PhotoSession.TriggerEvents[0].Source = "keyboard"
+	if err := ValidateManifest(bad); err == nil {
+		t.Fatal("unsupported trigger source was accepted")
+	}
+}
+
+func TestTimedPhotoSessionManifestAllowsInFlightCaptureAcrossExpiry(t *testing.T) {
+	manifest := recoveryTestManifest()
+	manifest.Version = ModularManifestVersion
+	manifest.FrameSnapshotFile = FrameSnapshotFileName
+	manifest.FrameSnapshotSHA256 = manifest.FrameConfigSHA256
+	manifest.ProfileSnapshot = validModularProfileSnapshotForTest()
+	manifest.ProfileSnapshot.Frames.LegacyDefinitionSHA256 = manifest.FrameConfigSHA256
+	started := manifest.CreatedAt.Add(time.Minute)
+	deadline := started.Add(time.Duration(manifest.ProfileSnapshot.PhotoSession.DurationNanoseconds))
+	manifest.UpdatedAt = deadline
+	manifest.Phase = PhaseCapturing
+	manifest.PhotoSession = &PhotoSessionRuntimeSnapshot{
+		Status:              PhotoSessionFinalizing,
+		DurationNanoseconds: manifest.ProfileSnapshot.PhotoSession.DurationNanoseconds,
+		StillPhotoQuota:     manifest.ExpectedShots,
+		CameraReadyAt:       started,
+		StartedAt:           started,
+		EndedAt:             deadline,
+		TerminationReason:   PhotoSessionDurationExpired,
+		TriggerEvents: []PhotoTriggerRecord{{
+			EventID: "touch-in-flight", Source: "touch", OccurredAt: deadline.Add(-time.Second),
+			Shot: 1, Status: PhotoTriggerReserved,
+		}},
+	}
+	if err := ValidateManifest(manifest); err != nil {
+		t.Fatalf("in-flight capture at timer expiry must remain recoverable: %v", err)
+	}
+
+	manifest.CompletedShots = 1
+	manifest.PhotoSession.Status = PhotoSessionFinalized
+	manifest.PhotoSession.SuccessfulStillPhotos = 1
+	manifest.PhotoSession.TriggerEvents[0].Status = PhotoTriggerSucceeded
+	manifest.PhotoSession.TriggerEvents[0].CompletedAt = deadline.Add(time.Second)
+	manifest.UpdatedAt = deadline.Add(time.Second)
+	if err := ValidateManifest(manifest); err != nil {
+		t.Fatalf("capture committed after timer cutoff must remain valid: %v", err)
+	}
+}
+
+func newTimedReservationRecoveryFixture(t *testing.T, actualCaptures int) (string, string, Manifest) {
+	t.Helper()
+	return newTimedReservationRecoveryFixtureAt(t, t.TempDir(), actualCaptures)
+}
+
+func newTimedReservationRecoveryFixtureAt(t *testing.T, root string, actualCaptures int) (string, string, Manifest) {
+	t.Helper()
+	const id = "8123456789abcdef0123456789abcdef"
+	sessionDir := filepath.Join(root, id)
+	captureDir := filepath.Join(sessionDir, "captures")
+	if err := os.MkdirAll(captureDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	manifest := recoveryTestManifest()
+	manifest.SessionID = id
+	manifest.Version = ModularManifestVersion
+	manifest.Phase = PhaseCapturing
+	manifest.ProfileSnapshot = validModularProfileSnapshotForTest()
+	frameBytes := []byte(`{"schema_version":1,"frame":"immutable"}`)
+	frameDigest := sha256.Sum256(frameBytes)
+	frameHash := hex.EncodeToString(frameDigest[:])
+	manifest.FrameConfigSHA256 = frameHash
+	manifest.ProfileSnapshot.Frames.LegacyDefinitionSHA256 = frameHash
+	manifest.FrameSnapshotFile = FrameSnapshotFileName
+	_, snapshotHash, err := WriteFrameSnapshot(sessionDir, frameBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest.FrameSnapshotSHA256 = snapshotHash
+	started := manifest.CreatedAt.Add(time.Minute)
+	firstTrigger := started.Add(time.Second)
+	firstCompleted := firstTrigger.Add(time.Second)
+	reservedAt := firstCompleted.Add(time.Second)
+	manifest.CompletedShots = 1
+	manifest.UpdatedAt = reservedAt.Add(time.Second)
+	manifest.PhotoSession = &PhotoSessionRuntimeSnapshot{
+		Status:              PhotoSessionActive,
+		DurationNanoseconds: manifest.ProfileSnapshot.PhotoSession.DurationNanoseconds,
+		StillPhotoQuota:     manifest.ExpectedShots,
+		CameraReadyAt:       started, StartedAt: started, SuccessfulStillPhotos: 1,
+		TriggerEvents: []PhotoTriggerRecord{
+			{EventID: "committed-trigger-1", Source: "touch", OccurredAt: firstTrigger, Shot: 1, Status: PhotoTriggerSucceeded, CompletedAt: firstCompleted},
+			{EventID: "pending-trigger-2", Source: "mouse", OccurredAt: reservedAt, Shot: 2, Status: PhotoTriggerReserved},
+		},
+	}
+	for i := 1; i <= actualCaptures; i++ {
+		writeRecoveryJPEG(t, filepath.Join(captureDir, captureFileName(i)))
+	}
+	if err := WriteManifest(sessionDir, manifest); err != nil {
+		t.Fatalf("write timed recovery fixture: %v", err)
+	}
+	return root, sessionDir, manifest
+}
+
+func TestInspectRecoveryRootRejectsAmbiguousTimedReservationEvidence(t *testing.T) {
+	tests := []struct {
+		name           string
+		actualCaptures int
+		prepare        func(t *testing.T, sessionDir string, manifest Manifest)
+	}{
+		{
+			name: "multiple in-flight reservations",
+			prepare: func(t *testing.T, sessionDir string, manifest Manifest) {
+				manifest.PhotoSession.TriggerEvents = append(manifest.PhotoSession.TriggerEvents, PhotoTriggerRecord{
+					EventID: "pending-trigger-3", Source: "touch", OccurredAt: manifest.UpdatedAt.Add(-time.Second),
+					Shot: 3, Status: PhotoTriggerReserved,
+				})
+				manifest.UpdatedAt = manifest.UpdatedAt.Add(time.Second)
+				if err := WriteManifest(sessionDir, manifest); err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
+		{
+			name:           "two unexpected extra JPEGs",
+			actualCaptures: 3,
+			prepare: func(t *testing.T, sessionDir string, manifest Manifest) {
+				writeRecoveryJPEG(t, filepath.Join(sessionDir, "captures", "capture-03.jpg"))
+			},
+		},
+		{
+			name: "published JPEG has a valid header but corrupt scan data",
+			prepare: func(t *testing.T, sessionDir string, manifest Manifest) {
+				path := filepath.Join(sessionDir, "captures", "capture-02.jpg")
+				data, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, truncateJPEGScanPayload(t, data), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
+		{
+			name: "non-empty staging attempt after atomic publish",
+			prepare: func(t *testing.T, sessionDir string, manifest Manifest) {
+				attempt := filepath.Join(sessionDir, "captures", CaptureStagingDirectoryName, "shot-02-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+				if err := os.MkdirAll(attempt, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(attempt, "capture.jpg"), []byte("unreconciled staging bytes"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
+		{
+			name: "reservation sequence does not match next shot",
+			prepare: func(t *testing.T, sessionDir string, manifest Manifest) {
+				manifest.PhotoSession.TriggerEvents[1].Shot = 3
+				if err := WriteManifest(sessionDir, manifest); err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			actual := 2
+			if tt.name == "two unexpected extra JPEGs" {
+				actual = 2
+			}
+			root, sessionDir, manifest := newTimedReservationRecoveryFixture(t, actual)
+			if tt.prepare != nil {
+				tt.prepare(t, sessionDir, manifest)
+			}
+			before, err := os.ReadFile(filepath.Join(sessionDir, ManifestFileName))
+			if err != nil {
+				t.Fatal(err)
+			}
+			scan, err := InspectRecoveryRoot(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(scan.Items) != 1 || scan.Items[0].Status != RecoveryInspectOnly {
+				t.Fatalf("ambiguous evidence was not fail-closed: %+v", scan.Items)
+			}
+			after, err := os.ReadFile(filepath.Join(sessionDir, ManifestFileName))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(before, after) {
+				t.Fatal("read-only recovery discovery mutated the manifest")
+			}
+		})
+	}
+}
+
+func TestInspectRecoveryRootClassifiesCommittedTimedInterruption(t *testing.T) {
+	root := t.TempDir()
+	sessionDir := filepath.Join(root, recoveryTestID)
+	captureDir := filepath.Join(sessionDir, "captures")
+	if err := os.MkdirAll(captureDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	frameBytes := []byte(`{"schema_version":1,"frame":"immutable"}`)
+	frameDigest := sha256.Sum256(frameBytes)
+	frameHash := hex.EncodeToString(frameDigest[:])
+	manifest := recoveryTestManifest()
+	manifest.Version = ModularManifestVersion
+	manifest.Phase = PhaseCapturing
+	manifest.FrameConfigSHA256 = frameHash
+	manifest.FrameSnapshotFile = FrameSnapshotFileName
+	manifest.ProfileSnapshot = validModularProfileSnapshotForTest()
+	manifest.ProfileSnapshot.Frames.LegacyDefinitionSHA256 = frameHash
+	_, snapshotHash, err := WriteFrameSnapshot(sessionDir, frameBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest.FrameSnapshotSHA256 = snapshotHash
+	started := manifest.CreatedAt.Add(time.Minute)
+	committedAt := started.Add(2 * time.Second)
+	manifest.CompletedShots = 1
+	manifest.UpdatedAt = committedAt
+	manifest.PhotoSession = &PhotoSessionRuntimeSnapshot{
+		Status: PhotoSessionActive, DurationNanoseconds: manifest.ProfileSnapshot.PhotoSession.DurationNanoseconds,
+		StillPhotoQuota: manifest.ExpectedShots, CameraReadyAt: started, StartedAt: started,
+		SuccessfulStillPhotos: 1,
+		TriggerEvents: []PhotoTriggerRecord{{
+			EventID: "trigger-1", Source: "touch", OccurredAt: started.Add(time.Second),
+			Shot: 1, Status: PhotoTriggerSucceeded, CompletedAt: committedAt,
+		}},
+	}
+	writeRecoveryJPEG(t, filepath.Join(captureDir, "capture-01.jpg"))
+	if err := WriteManifest(sessionDir, manifest); err != nil {
+		t.Fatalf("write interrupted timed manifest: %v", err)
+	}
+	before, err := os.ReadFile(filepath.Join(sessionDir, ManifestFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	scan, err := InspectRecoveryRoot(root)
+	if err != nil {
+		t.Fatalf("InspectRecoveryRoot: %v", err)
+	}
+	if len(scan.Items) != 1 || scan.Items[0].Status != RecoveryTimedInterrupted ||
+		scan.Items[0].CompletedShots != 1 || len(scan.Items[0].CapturePaths) != 1 {
+		t.Fatalf("timed interruption recovery item=%+v", scan.Items)
+	}
+	after, err := os.ReadFile(filepath.Join(sessionDir, ManifestFileName))
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("read-only discovery changed the manifest: err=%v", err)
+	}
+
+	// Simulate the explicit operator recovery transition. Partial editing must
+	// remain discoverable after the old timer has been closed permanently.
+	manifest.PhotoSession.Status = PhotoSessionFinalized
+	manifest.PhotoSession.EndedAt = committedAt.Add(time.Second)
+	manifest.PhotoSession.TerminationReason = PhotoSessionInterrupted
+	manifest.Phase = PhaseEditing
+	manifest.UpdatedAt = manifest.PhotoSession.EndedAt
+	if err := WriteManifest(sessionDir, manifest); err != nil {
+		t.Fatalf("write recovered editing manifest: %v", err)
+	}
+	scan, err = InspectRecoveryRoot(root)
+	if err != nil {
+		t.Fatalf("InspectRecoveryRoot after timed recovery: %v", err)
+	}
+	if len(scan.Items) != 1 || scan.Items[0].Status != RecoveryEditingPending ||
+		scan.Items[0].CompletedShots != 1 {
+		t.Fatalf("partial timed editing item=%+v", scan.Items)
+	}
+}
+
+// TestTimedRecoveryCrashChild is a subprocess fixture. The parent terminates
+// this process after the selected durable filesystem boundary is reached.
+func TestTimedRecoveryCrashChild(t *testing.T) {
+	if os.Getenv("PHOTOBOOTH_CRASH_CHILD") != "1" {
+		return
+	}
+	root := os.Getenv("PHOTOBOOTH_CRASH_ROOT")
+	mode := os.Getenv("PHOTOBOOTH_CRASH_MODE")
+	_, sessionDir, _ := newTimedReservationRecoveryFixtureAt(t, root, 1)
+	captureDir := filepath.Join(sessionDir, "captures")
+	switch mode {
+	case "reserved-before-capture":
+		// The durable manifest contains one committed shot and one reservation.
+	case "during-staging-write":
+		attempt := filepath.Join(captureDir, CaptureStagingDirectoryName, "shot-02-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+		if err := os.MkdirAll(attempt, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(attempt, "capture.jpg"), []byte("partial camera output"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	case "after-jpeg-publish-before-manifest":
+		writeRecoveryJPEG(t, filepath.Join(captureDir, "capture-02.jpg"))
+	default:
+		t.Fatalf("unknown crash mode %q", mode)
+	}
+	if err := os.WriteFile(filepath.Join(root, "child-ready"), []byte(mode), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Hold the child open after the durable boundary. The parent test uses
+	// Process.Kill (TerminateProcess on Windows) rather than a cooperative exit.
+	for {
+		time.Sleep(time.Hour)
+	}
+}
+
+func TestTimedRecoverySurvivesAbruptChildProcessTermination(t *testing.T) {
+	tests := []struct {
+		name           string
+		wantStatus     RecoveryStatus
+		wantShots      int
+		wantCaptureNum int
+	}{
+		{name: "reserved-before-capture", wantStatus: RecoveryTimedInterrupted, wantShots: 1, wantCaptureNum: 1},
+		{name: "during-staging-write", wantStatus: RecoveryInspectOnly, wantShots: 1, wantCaptureNum: 1},
+		{name: "after-jpeg-publish-before-manifest", wantStatus: RecoveryTimedInterrupted, wantShots: 2, wantCaptureNum: 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			cmd := exec.Command(os.Args[0], "-test.run=^TestTimedRecoveryCrashChild$")
+			cmd.Env = append(os.Environ(),
+				"PHOTOBOOTH_CRASH_CHILD=1",
+				"PHOTOBOOTH_CRASH_ROOT="+root,
+				"PHOTOBOOTH_CRASH_MODE="+tt.name,
+			)
+			var output bytes.Buffer
+			cmd.Stdout = &output
+			cmd.Stderr = &output
+			if err := cmd.Start(); err != nil {
+				t.Fatalf("start crash child: %v", err)
+			}
+			wait := make(chan error, 1)
+			go func() { wait <- cmd.Wait() }()
+			readyPath := filepath.Join(root, "child-ready")
+			deadline := time.NewTimer(10 * time.Second)
+			defer deadline.Stop()
+		waitForBoundary:
+			for {
+				if _, err := os.Stat(readyPath); err == nil {
+					break
+				} else if !errors.Is(err, os.ErrNotExist) {
+					_ = cmd.Process.Kill()
+					<-wait
+					t.Fatalf("inspect child readiness marker: %v", err)
+				}
+				select {
+				case err := <-wait:
+					t.Fatalf("child exited before the kill boundary: err=%v output=%s", err, output.String())
+				case <-deadline.C:
+					_ = cmd.Process.Kill()
+					<-wait
+					t.Fatalf("child did not reach durable boundary; output: %s", output.String())
+				case <-time.After(10 * time.Millisecond):
+				}
+				continue waitForBoundary
+			}
+			if err := cmd.Process.Kill(); err != nil {
+				<-wait
+				t.Fatalf("terminate child process at durable boundary: %v", err)
+			}
+			if err := <-wait; err == nil {
+				t.Fatal("child process exited successfully; expected an OS-level forced termination")
+			}
+
+			scan, err := InspectRecoveryRoot(root)
+			if err != nil {
+				t.Fatalf("inspect recovery after process termination: %v", err)
+			}
+			if len(scan.Items) != 1 {
+				t.Fatalf("expected one recovery item, got %+v", scan.Items)
+			}
+			item := scan.Items[0]
+			if item.Status != tt.wantStatus || item.CompletedShots != tt.wantShots || len(item.CapturePaths) != tt.wantCaptureNum {
+				t.Fatalf("unexpected recovery after %s: status=%s shots=%d captures=%d reason=%q", tt.name, item.Status, item.CompletedShots, len(item.CapturePaths), item.Reason)
+			}
+			if tt.name == "after-jpeg-publish-before-manifest" && !strings.Contains(item.Reason, "reconcile it once") {
+				t.Fatalf("published-but-uncommitted JPEG was not offered for one-time reconciliation: %q", item.Reason)
+			}
+		})
 	}
 }

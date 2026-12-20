@@ -370,3 +370,17 @@ The fourth cycle used the new harness option `-MinimumUnplugHoldSeconds 60`. Aft
 **Implementation response:** attempt 114 left only six retries, so the recovery package cap and Wails idle-preview recovery budget are now 180 attempts (~177.5s configured backoff). Initial open remains 3 attempts, retry delay 250ms and backoff behavior unchanged. Tests pin the new cap and Wails budget. The hotplug harness now enforces and reports a minimum PnP-absent duration before showing the reconnect prompt.
 
 **Gate status:** four same-port XHC1 physical recovery PASS cycles, including one proven 60-second minimum unplug. Cross-day testing, different ports/cameras, full photo-session recovery, printer and extended lifecycle remain OPEN. Native Ubuntu direct-USB remains pending. V4L2 remains experimental and unselectable in production.
+
+## F3 Windows B525 with concurrent downloads (2026-12-17)
+
+From apps/desktop-player on Windows with the B525 available and the scene cleared for temporary camera captures, set PHOTOBOOTH_RUN_CAMERA_HARDWARE_TEST=1 for the test process and run `go test . -run '^TestB525DeliveryLoad$' -count=3 -v -timeout 6m`. Each pair starts with the baseline. A separate preliminary baseline was excluded.
+
+The Wails Go player used Windows Media Foundation at 1280×720, three real captures, editing, rendering and a decoded final local JPEG in a disposable profile. Four loopback HTTP clients with simulated private peer addresses repeatedly read a 3,881,779-byte synthetic JPEG through one shared delivery handler, pacing reads at 40 ms per 64 KiB chunk. The harness issued fresh test grants every three downloads per client and compared full response bytes. It never granted access to the camera images. The default delivery setting stayed local-only.
+
+| Pair | Baseline seconds | Loaded seconds | Baseline max preview gap (ms) | Loaded max preview gap (ms) | Verified downloads |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 15.612 | 15.507 | 201.31 | 200.84 | 28 |
+| 2 | 15.561 | 15.507 | 201.20 | 200.97 | 28 |
+| 3 | 15.547 | 15.539 | 201.60 | 201.41 | 28 |
+
+All six sessions produced 58 preview frames over about 11.37 seconds each, three captures and one valid Local Save. Elapsed times cover session start through decoding the saved JPEG, excluding traffic setup and drain. Download totals include drain. No slowdown was observed in this short comparison. Preview was measured at the Go publication callback before WebView display. This does not measure frontend presentation, physical Wi-Fi throughput, isolated disk latency, printing or long-duration stability.

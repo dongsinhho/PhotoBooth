@@ -605,3 +605,18 @@ func TestCancelledStartupFailureReleasesAlreadyRetainedOSThread(t *testing.T) {
 		t.Fatal("cancelled startup cleanup left the locked worker thread retained")
 	}
 }
+
+func TestStreamCapabilitiesAdvertiseStillCaptureFromMJPEGStream(t *testing.T) {
+	resolutions := []camera.Resolution{{Width: 1280, Height: 720}, {Width: 640, Height: 480}}
+	got := streamCapabilities(resolutions)
+	if !got.Preview || !got.FrameCaptureFromStream || !got.StillCapture {
+		t.Fatalf("stream capabilities must advertise preview, frame capture and still capture: %+v", got)
+	}
+	if len(got.Resolution) != len(resolutions) || got.Resolution[0] != resolutions[0] || got.Resolution[1] != resolutions[1] {
+		t.Fatalf("stream resolutions=%v, want %v", got.Resolution, resolutions)
+	}
+	got.Resolution[0].Width = 1
+	if resolutions[0].Width != 1280 {
+		t.Fatal("capability resolution slice aliases caller-owned data")
+	}
+}

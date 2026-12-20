@@ -161,6 +161,11 @@ func TestCameraDisconnectRejectsInvalidTransitions(t *testing.T) {
 }
 
 func TestDemoPhotoSessionRunsCaptureRenderAndLocalSave(t *testing.T) {
+	runDemoLocalSave(t, newDemoLocalSaveApp(t))
+}
+
+func newDemoLocalSaveApp(t *testing.T) *App {
+	t.Helper()
 	app := NewApp()
 	framePath, err := filepath.Abs(filepath.Join("assets", "photo-strip-v1.json"))
 	if err != nil {
@@ -173,31 +178,100 @@ func TestDemoPhotoSessionRunsCaptureRenderAndLocalSave(t *testing.T) {
 	app.framePath = framePath
 	app.workDir = filepath.Join(tmp, "sessions")
 	app.outputDir = filepath.Join(tmp, "photos")
+	if err := os.MkdirAll(app.workDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(app.outputDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	app.playerCountdown = 0
 	app.playerInterval = 0
+	return app
+}
 
+func runDemoLocalSave(t *testing.T, app *App) {
+	t.Helper()
 	started, err := app.StartDemoPhotoSession()
 	if err != nil {
 		t.Fatalf("StartDemoPhotoSession: %v", err)
 	}
+	finishLocalSave(t, app, started)
+}
+
+func finishLocalSave(t *testing.T, app *App, started PlayerSession) {
+	t.Helper()
+	driveTimedPhotoSession(t, app, started)
 	deadline := time.Now().Add(15 * time.Second)
 	var final PlayerSession
 	for time.Now().Before(deadline) {
 		final = app.CurrentPhotoSession()
 		switch final.State {
-		case "completed", "partial_success", "failed", "cancelled", "timed_out":
-			goto finished
+		case string(session.Editing), "failed", "cancelled", "timed_out":
+			goto editingReady
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	t.Fatalf("demo session timed out waiting for completion; last state=%+v", final)
+	t.Fatalf("demo session timed out waiting for editing state; last state=%+v", final)
 
-finished:
+editingReady:
 	if final.ID != started.ID {
 		t.Fatalf("session ID changed unexpectedly: started=%s final=%s", started.ID, final.ID)
 	}
+	if final.State != string(session.Editing) {
+		t.Fatalf("session ended in %q before editing: %s", final.State, final.ErrorMessage)
+	}
+	options, err := app.GetPhotoSessionEditingOptions(started.ID)
+	if err != nil {
+		t.Fatalf("GetPhotoSessionEditingOptions: %v", err)
+	}
+	if len(options.Captures) != 3 || len(options.Frames) == 0 || options.DefaultFrameID == "" ||
+		options.Frozen || options.FiltersAvailable {
+		t.Fatalf("editing catalog is incomplete or advertises unsupported effects: %+v", options)
+	}
+	for index, capture := range options.Captures {
+		wantID := fmt.Sprintf("capture-%02d.jpg", index+1)
+		if capture.ID != wantID || capture.Index != index+1 {
+			t.Fatalf("editing capture[%d]=%+v, want canonical ID %s and index %d", index, capture, wantID, index+1)
+		}
+	}
+	manifest, err := session.ReadManifest(filepath.Join(app.workDir, started.ID))
+	if err != nil {
+		t.Fatalf("read editing manifest: %v", err)
+	}
+	recipe := PhotoEditRecipeRequest{
+		SchemaVersion:      session.EditRecipeSchemaVersion,
+		SelectedCaptureIDs: []string{"capture-01.jpg", "capture-02.jpg", "capture-03.jpg"},
+	}
+	if manifest.ProfileSnapshot.Frames.UsingLegacyFrame {
+		recipe.UsingLegacyFrame = true
+		recipe.FrameAssetFile = session.FrameSnapshotFileName
+		recipe.FrameDefinitionSHA256 = manifest.FrameConfigSHA256
+		recipe.FrameSlotCount = manifest.ExpectedShots
+	} else {
+		for _, frame := range manifest.ProfileSnapshot.Frames.AllowedPackages {
+			if frame.PackageID == manifest.ProfileSnapshot.Frames.DefaultPackageID {
+				recipe.FramePackageID = frame.PackageID
+				recipe.FramePackageVersion = frame.Version
+				recipe.FrameAssetFile = frame.AssetFile
+				recipe.FrameDefinitionSHA256 = frame.DefinitionSHA256
+				recipe.FrameSlotCount = frame.SlotCount
+				break
+			}
+		}
+	}
+	if recipe.FrameSlotCount != len(recipe.SelectedCaptureIDs) {
+		t.Fatalf("test default frame slots=%d do not match selected captures=%d", recipe.FrameSlotCount, len(recipe.SelectedCaptureIDs))
+	}
+	preview, err := app.PreviewPhotoSessionEdit(started.ID, recipe)
+	if err != nil || preview.DataURL == "" {
+		t.Fatalf("PreviewPhotoSessionEdit: preview=%+v err=%v", preview, err)
+	}
+	final, err = app.ConfirmPhotoSessionEdit(started.ID, recipe)
+	if err != nil {
+		t.Fatalf("ConfirmPhotoSessionEdit: %v", err)
+	}
 	if final.State != "completed" {
-		t.Fatalf("session ended in %q: %s", final.State, final.ErrorMessage)
+		t.Fatalf("session ended in %q after edit confirmation: %s", final.State, final.ErrorMessage)
 	}
 	if final.Captured != 3 {
 		t.Fatalf("captured=%d, want 3", final.Captured)
@@ -242,6 +316,7 @@ func TestPlayerSettingsPersistAndReload(t *testing.T) {
 
 	settings.Countdown = "0s"
 	settings.Interval = "250ms"
+	settings.SessionDuration = "90s"
 	saved, err := app.SavePlayerSettings(settings)
 	if err != nil {
 		t.Fatalf("SavePlayerSettings: %v", err)
@@ -256,15 +331,23 @@ func TestPlayerSettingsPersistAndReload(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reload GetPlayerSettings: %v", err)
 	}
-	if reloaded.Countdown != "0s" || reloaded.Interval != "250ms" || reloaded.ShotCount != 3 {
+	if reloaded.Countdown != "0s" || reloaded.Interval != "250ms" || reloaded.SessionDuration != "90s" || reloaded.ShotCount != 3 {
 		t.Fatalf("settings did not persist: %+v", reloaded)
+	}
+	reloaded.SessionDuration = "-1s"
+	if _, err := reloadedApp.SavePlayerSettings(reloaded); err == nil {
+		t.Fatal("negative session duration was accepted")
+	}
+	reloaded.SessionDuration = ""
+	if preserved, err := reloadedApp.SavePlayerSettings(reloaded); err != nil || preserved.SessionDuration != "90s" {
+		t.Fatalf("legacy caller must preserve session duration: %+v, %v", preserved, err)
 	}
 	if reloaded.LoadWarning != "" {
 		t.Fatalf("unexpected warning after reload: %s", reloaded.LoadWarning)
 	}
 }
 
-func TestPlayerSettingsRejectShotCountWhenFrameSlotCountDiffers(t *testing.T) {
+func TestPlayerSettingsAllowCaptureQuotaLargerThanFrameSlots(t *testing.T) {
 	app := NewApp()
 	app.playerDataDir = t.TempDir()
 	settings, err := app.GetPlayerSettings()
@@ -280,11 +363,11 @@ func TestPlayerSettingsRejectShotCountWhenFrameSlotCountDiffers(t *testing.T) {
 		t.Fatal(err)
 	}
 	slots, ok := frame["slots"].([]any)
-	if !ok || len(slots) < 2 {
+	if !ok || len(slots) < 3 {
 		t.Fatalf("sample frame does not have enough slots: %#v", frame["slots"])
 	}
-	frame["slots"] = slots[:2]
-	twoSlotPath := filepath.Join(app.playerDataDir, "two-slot-frame.json")
+	frame["slots"] = slots[:3]
+	twoSlotPath := filepath.Join(app.playerDataDir, "three-slot-frame.json")
 	twoSlotBytes, err := json.Marshal(frame)
 	if err != nil {
 		t.Fatal(err)
@@ -293,16 +376,75 @@ func TestPlayerSettingsRejectShotCountWhenFrameSlotCountDiffers(t *testing.T) {
 		t.Fatal(err)
 	}
 	settings.FramePath = twoSlotPath
-	settings.ShotCount = 3
-	if _, err := app.SavePlayerSettings(settings); err == nil || !strings.Contains(err.Error(), "frame defines 2 slots") {
-		t.Fatalf("SavePlayerSettings error=%v, want slot mismatch", err)
+	settings.ShotCount = 5
+	saved, err := app.SavePlayerSettings(settings)
+	if err != nil {
+		t.Fatalf("SavePlayerSettings should allow 5 captures with a 3-slot frame: %v", err)
+	}
+	if saved.ShotCount != 5 || filepath.Clean(saved.FramePath) != filepath.Clean(twoSlotPath) {
+		t.Fatalf("saved settings=%+v, want five captures and three-slot frame", saved)
 	}
 	reloaded, err := app.GetPlayerSettings()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reloaded.FramePath != filepath.Clean(filepath.Join(app.playerDataDir, "frames", "photo-strip-v1.json")) || reloaded.ShotCount != 3 {
-		t.Fatalf("invalid settings should not replace the saved profile: %+v", reloaded)
+	if reloaded.FramePath != filepath.Clean(twoSlotPath) || reloaded.ShotCount != 5 {
+		t.Fatalf("saved 5-capture/3-slot relationship was not persisted: %+v", reloaded)
+	}
+}
+
+func TestCustomerFlowConfigReflectsEnabledModulesWithoutOperatorLogin(t *testing.T) {
+	app := NewApp()
+	app.playerDataDir = t.TempDir()
+	cfg, err := app.GetCustomerFlowConfig()
+	if err != nil {
+		t.Fatalf("Customer Mode config read should not require operator login: %v", err)
+	}
+	if cfg.PhotoCount != 3 || !cfg.TimedPhotoSession || !cfg.OutputEditing || !cfg.LocalSave || cfg.PaymentRequired {
+		t.Fatalf("unexpected default customer flow config: %+v", cfg)
+	}
+	app.mu.Lock()
+	app.stationConfig.Capture.Shots = 5
+	app.stationConfig.Modules.PhotoSession.Enabled = false
+	app.stationConfig.Modules.OutputEditing.Enabled = false
+	app.mu.Unlock()
+	cfg, err = app.GetCustomerFlowConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.PhotoCount != 5 || cfg.TimedPhotoSession || cfg.OutputEditing {
+		t.Fatalf("customer flow config did not reflect module switches: %+v", cfg)
+	}
+}
+
+func TestPlayerSettingsPersistSupportedModuleToggles(t *testing.T) {
+	dataDir := t.TempDir()
+	app := NewApp()
+	app.playerDataDir = dataDir
+	settings, err := app.GetPlayerSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.Modules == nil {
+		t.Fatal("module settings were not exposed")
+	}
+	settings.Modules.PhotoSession.Enabled = false
+	settings.Modules.OutputEditing.Enabled = false
+	saved, err := app.SavePlayerSettings(settings)
+	if err != nil {
+		t.Fatalf("SavePlayerSettings with optional modules disabled: %v", err)
+	}
+	if saved.Modules == nil || saved.Modules.PhotoSession.Enabled || saved.Modules.OutputEditing.Enabled {
+		t.Fatalf("module toggles were not applied: %+v", saved.Modules)
+	}
+	reloadedApp := NewApp()
+	reloadedApp.playerDataDir = dataDir
+	reloaded, err := reloadedApp.GetPlayerSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reloaded.Modules == nil || reloaded.Modules.PhotoSession.Enabled || reloaded.Modules.OutputEditing.Enabled {
+		t.Fatalf("module toggles did not persist: %+v", reloaded.Modules)
 	}
 }
 
@@ -405,21 +547,57 @@ func TestSavedShotCountDrivesDemoWorkflow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("StartDemoPhotoSession: %v", err)
 	}
+	driveTimedPhotoSession(t, app, started)
 	deadline := time.Now().Add(15 * time.Second)
 	var final PlayerSession
 	for time.Now().Before(deadline) {
 		final = app.CurrentPhotoSession()
 		switch final.State {
-		case "completed", "partial_success", "failed", "cancelled", "timed_out":
-			goto finishedTwoShot
+		case string(session.Editing), "failed", "cancelled", "timed_out":
+			goto editingReadyTwoShot
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	t.Fatalf("two-shot demo session timed out; last state=%+v", final)
+	t.Fatalf("two-shot demo timed out waiting for editing state; last state=%+v", final)
 
-finishedTwoShot:
+editingReadyTwoShot:
+	if final.ID != started.ID || final.State != string(session.Editing) {
+		t.Fatalf("two-shot demo did not reach editing state: started=%+v final=%+v", started, final)
+	}
+	manifest, err := session.ReadManifest(filepath.Join(app.workDir, started.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	recipe := PhotoEditRecipeRequest{
+		SchemaVersion:      session.EditRecipeSchemaVersion,
+		SelectedCaptureIDs: []string{"capture-01.jpg", "capture-02.jpg"},
+	}
+	if manifest.ProfileSnapshot.Frames.UsingLegacyFrame {
+		recipe.UsingLegacyFrame = true
+		recipe.FrameAssetFile = session.FrameSnapshotFileName
+		recipe.FrameDefinitionSHA256 = manifest.FrameConfigSHA256
+		recipe.FrameSlotCount = manifest.ExpectedShots
+	} else {
+		for _, frame := range manifest.ProfileSnapshot.Frames.AllowedPackages {
+			if frame.PackageID == manifest.ProfileSnapshot.Frames.DefaultPackageID {
+				recipe.FramePackageID = frame.PackageID
+				recipe.FramePackageVersion = frame.Version
+				recipe.FrameAssetFile = frame.AssetFile
+				recipe.FrameDefinitionSHA256 = frame.DefinitionSHA256
+				recipe.FrameSlotCount = frame.SlotCount
+				break
+			}
+		}
+	}
+	if recipe.FrameSlotCount != 2 {
+		t.Fatalf("two-shot test default frame slots=%d, want 2", recipe.FrameSlotCount)
+	}
+	final, err = app.ConfirmPhotoSessionEdit(started.ID, recipe)
+	if err != nil {
+		t.Fatalf("ConfirmPhotoSessionEdit: %v", err)
+	}
 	if final.ID != started.ID || final.State != "completed" {
-		t.Fatalf("two-shot demo ended unexpectedly: started=%+v final=%+v", started, final)
+		t.Fatalf("two-shot demo ended unexpectedly after confirmation: started=%+v final=%+v", started, final)
 	}
 	if final.Total != 2 || final.Captured != 2 || len(final.CapturePreviews) != 2 {
 		t.Fatalf("saved shot count was not used through the workflow: %+v", final)
@@ -456,6 +634,12 @@ func TestFramePackageInstallActivateAndRollbackThroughWailsAPI(t *testing.T) {
 		t.Fatalf("GetPlayerSettings: %v", err)
 	}
 	originalFramePath := initial.FramePath
+	// Capture quota is independent from the active frame's slot count.
+	initial.ShotCount = 5
+	initial, err = app.SavePlayerSettings(initial)
+	if err != nil {
+		t.Fatalf("save five-photo capture quota: %v", err)
+	}
 	frameBytes, err := os.ReadFile(originalFramePath)
 	if err != nil {
 		t.Fatal(err)
@@ -512,7 +696,7 @@ func TestFramePackageInstallActivateAndRollbackThroughWailsAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if afterInstall.FramePath != originalFramePath || afterInstall.ShotCount != 3 {
+	if afterInstall.FramePath != originalFramePath || afterInstall.ShotCount != 5 {
 		t.Fatalf("install must not activate a package: %+v", afterInstall)
 	}
 	bypass := afterInstall
@@ -525,7 +709,7 @@ func TestFramePackageInstallActivateAndRollbackThroughWailsAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stillOriginal.FramePath != originalFramePath || stillOriginal.ShotCount != 3 {
+	if stillOriginal.FramePath != originalFramePath || stillOriginal.ShotCount != 5 {
 		t.Fatalf("rejected package-path bypass changed active settings: %+v", stillOriginal)
 	}
 
@@ -533,8 +717,8 @@ func TestFramePackageInstallActivateAndRollbackThroughWailsAPI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ActivateFramePackage: %v", err)
 	}
-	if activeSettings.ShotCount != 2 || activeSettings.FramePath != installed.FramePath {
-		t.Fatalf("activation did not align settings with frame slots: %+v package=%+v", activeSettings, installed)
+	if activeSettings.ShotCount != 5 || activeSettings.FramePath != installed.FramePath {
+		t.Fatalf("activation changed the independent capture quota or failed to select the frame: %+v package=%+v", activeSettings, installed)
 	}
 	state, err := app.GetFramePackageState()
 	if err != nil {
@@ -551,7 +735,7 @@ func TestFramePackageInstallActivateAndRollbackThroughWailsAPI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RollbackActiveFrame: %v", err)
 	}
-	if restored.ShotCount != 3 || restored.FramePath == installed.FramePath {
+	if restored.ShotCount != 5 || restored.FramePath == installed.FramePath {
 		t.Fatalf("rollback did not restore previous 3-slot frame: %+v", restored)
 	}
 	state, err = app.GetFramePackageState()
@@ -628,22 +812,8 @@ func seedFailedLocalOutputSession(t *testing.T, app *App, sessionID string) stri
 	if err != nil {
 		t.Fatalf("GetPlayerSettings: %v", err)
 	}
-	sessionDir := filepath.Join(app.workDir, sessionID)
-	captureDir := filepath.Join(sessionDir, "captures")
-	if err := os.MkdirAll(captureDir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	for shot := 1; shot <= settings.ShotCount; shot++ {
-		path := filepath.Join(captureDir, fmt.Sprintf("capture-%02d.jpg", shot))
-		if err := os.WriteFile(path, []byte(fmt.Sprintf("preserved-capture-%d", shot)), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
+	sessionDir, _ := seedInterruptedWailsSession(t, app, sessionID, session.PhaseRendered, settings.ShotCount, true)
 	renderedPath := filepath.Join(sessionDir, "rendered.jpg")
-	renderedBytes := []byte("preserved-rendered-photo")
-	if err := os.WriteFile(renderedPath, renderedBytes, 0o600); err != nil {
-		t.Fatal(err)
-	}
 	previews := make([]string, settings.ShotCount)
 	for i := range previews {
 		previews[i] = "data:image/jpeg;base64,cHJldmlldw=="
@@ -733,7 +903,7 @@ func TestRetryPhotoOutputRequiresAllCapturesAndBlocksConcurrentMutations(t *test
 	app.mu.Lock()
 	app.player.Captured--
 	app.mu.Unlock()
-	if _, err := app.RetryPhotoOutput(sessionID); err == nil || !strings.Contains(err.Error(), "requires all photos to be captured") {
+	if _, err := app.RetryPhotoOutput(sessionID); err == nil || !strings.Contains(err.Error(), "not eligible") {
 		t.Fatalf("incomplete-session retry error=%v", err)
 	}
 
@@ -971,7 +1141,7 @@ func TestPlayerRuntimeConfigIsImmutableSnapshot(t *testing.T) {
 	cfg.Camera.Width = 1280
 	cfg.Camera.Height = 720
 	cfg.MediaDelivery.Mode = "LOCAL"
-	cfg.Payment.Mode = "DISABLED"
+	cfg.Payment.Mode = "not_required"
 	app.stationConfig = cfg
 	app.framePath = filepath.Join(t.TempDir(), "frame-v1.json")
 	app.workDir = filepath.Join(t.TempDir(), "sessions-v1")
@@ -1000,7 +1170,7 @@ func TestPlayerRuntimeConfigIsImmutableSnapshot(t *testing.T) {
 	app.mu.Unlock()
 
 	if snapshot.stationConfig.Capture.Shots != 3 || snapshot.stationConfig.Camera.Width != 1280 ||
-		snapshot.stationConfig.MediaDelivery.Mode != "LOCAL" || snapshot.stationConfig.Payment.Mode != "DISABLED" ||
+		snapshot.stationConfig.MediaDelivery.Mode != "LOCAL" || snapshot.stationConfig.Payment.Mode != "not_required" ||
 		snapshot.stationConfig.Printer.Enabled {
 		t.Fatalf("station config/policy snapshot changed after app mutation: %+v", snapshot.stationConfig)
 	}
@@ -1055,7 +1225,7 @@ func TestSavePlayerSettingsPreservesOperatorManagedPolicies(t *testing.T) {
 	// replace the local-only delivery factory used by this guest workflow.
 	app.mu.Lock()
 	app.stationConfig.MediaDelivery.Mode = "LOCAL"
-	app.stationConfig.Payment.Mode = "DISABLED"
+	app.stationConfig.Payment.Mode = "not_required"
 	app.stationConfig.Printer = stationconfig.PrinterSettings{
 		Enabled: true, QueueName: "DS-RX1", MediaForm: "6x4",
 		Orientation: stationconfig.PrinterOrientationLandscape,
@@ -1070,7 +1240,7 @@ func TestSavePlayerSettingsPreservesOperatorManagedPolicies(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reload saved station profile: %v", err)
 	}
-	if persisted.MediaDelivery.Mode != "LOCAL" || persisted.Payment.Mode != "DISABLED" {
+	if persisted.MediaDelivery.Mode != "LOCAL" || persisted.Payment.Mode != "not_required" {
 		t.Fatalf("settings save changed policy fields that are outside the UI controls: media=%q payment=%q",
 			persisted.MediaDelivery.Mode, persisted.Payment.Mode)
 	}
@@ -1095,5 +1265,21 @@ func TestSavePlayerSettingsPreservesOperatorManagedPolicies(t *testing.T) {
 	}
 	if _, ok := gate.(payment.DisabledGate); !ok {
 		t.Fatalf("persisted payment policy resolved to %T, want DisabledGate", gate)
+	}
+}
+
+func TestEditingSessionMustBeConfirmedBeforeStartingAnotherSession(t *testing.T) {
+	app := NewApp()
+	app.playerDataDir = t.TempDir()
+	if _, err := app.GetPlayerSettings(); err != nil {
+		t.Fatal(err)
+	}
+	app.mu.Lock()
+	app.player = PlayerSession{ID: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", State: string(session.Editing)}
+	app.mu.Unlock()
+
+	if _, err := app.StartDemoPhotoSession(); err == nil ||
+		!strings.Contains(err.Error(), "finish or explicitly recover the current photo edit") {
+		t.Fatalf("StartDemoPhotoSession error=%v, want editing-pending guard", err)
 	}
 }

@@ -24,7 +24,7 @@ The project intends to sign official Windows release artifacts built from this p
 SignPath requires clearly assigned author, reviewer and approver responsibilities. The repository is currently maintained by one owner; independent reviewer and release-approver assignments are not yet established.
 
 - **Author/maintainer:** GitHub repository owner, `@dongsinhho`.
-- **Reviewer:** To be assigned through repository review/branch protection before SignPath application.
+- **Reviewer:** To be assigned through repository review/branch protection before production signing.
 - **Release approver:** To be assigned and configured in SignPath before production signing.
 - **Policy:** No release will be submitted for signing until the reviewer/approver process is configured and every required approval is obtained.
 
@@ -38,7 +38,7 @@ Optional features such as configured cloud photo delivery or payment verificatio
 
 ## Release approval and verification
 
-Every release signing request requires manual approval under SignPath Foundation policy. The project will publish only the signed artifact after verifying its signature, timestamp, expected artifact metadata and source-release provenance.
+Every release signing request requires manual approval under SignPath Foundation policy. For production, the project intends to publish signed artifacts only after verifying their signatures, timestamps, expected metadata and source-release provenance. An explicitly labelled unsigned preview was published for testing while Foundation review is pending; it is not a signed production release.
 
 SignPath Foundation may suspend signing or revoke its certificate if project artifacts or processes violate its terms.
 

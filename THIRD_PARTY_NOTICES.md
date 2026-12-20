@@ -14,7 +14,7 @@ Third-party code is not relicensed by PhotoBooth's root MIT file. Preserve the u
 
 **Target:** Windows amd64 Wails application built from `apps/desktop-player` using Go 1.26.0 and Wails v2.17.1.
 
-The collector observed 13 third-party Go modules (excluding the two local PhotoBooth modules and the Go standard library):
+The Windows runtime inventory contains 14 third-party Go modules (excluding the local PhotoBooth modules and the Go standard library):
 
 | Module | Version | License |
 |---|---:|---|
@@ -24,15 +24,18 @@ The collector observed 13 third-party Go modules (excluding the two local PhotoB
 | `github.com/leaanthony/u` | v1.1.1 | MIT |
 | `github.com/pkg/errors` | v0.9.1 | BSD-2-Clause |
 | `github.com/rivo/uniseg` | v0.4.7 | MIT |
+| `github.com/skip2/go-qrcode` | v0.0.0-20200617195104-da1b6568686e | MIT |
 | `github.com/wailsapp/go-webview2` | v1.0.22 | MIT |
 | `github.com/wailsapp/wails/v2` | v2.17.1 | MIT |
-| `golang.org/x/crypto` | v0.53.0 | BSD-3-Clause |
+| `golang.org/x/crypto` | v0.57.0 | BSD-3-Clause |
 | `golang.org/x/image` | v0.41.0 | BSD-3-Clause |
-| `golang.org/x/sys` | v0.46.0 | BSD-3-Clause |
-| `golang.org/x/text` | v0.39.0 | BSD-3-Clause |
+| `golang.org/x/sys` | v0.48.0 | BSD-3-Clause |
+| `golang.org/x/text` | v0.42.0 | BSD-3-Clause |
 | `gopkg.in/yaml.v3` | v3.0.1 | MIT and Apache-2.0, file-specific scope |
 
 The corresponding original license/notice files are preserved in `third_party/licenses/`; the original `windows-camera-go` MIT file remains at `third_party/windows-camera-go/LICENSE`. `golang.org/x/*` PATENTS files are also preserved. The complete concatenated notices are in `third_party/licenses/THIRD_PARTY_LICENSES.txt`.
+
+The separately built Linux LAN firewall helper additionally uses `golang.org/x/sys` v0.36.0 (BSD-3-Clause). Its original LICENSE and PATENTS are preserved under `third_party/licenses/` and included in `THIRD_PARTY_LICENSES_LINUX.txt`. This version is distinct from the Wails application's v0.48.0 dependency.
 
 ### YAML license scope
 

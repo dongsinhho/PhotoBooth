@@ -95,7 +95,7 @@ Behavior:
 
 The PowerShell -WhatIf switch previews the requested state transition through ShouldProcess. It does not replace validation on a disposable Windows image.
 
-**Validation status (2026-11-17):** the operator completed an actual UAC Enable -> authenticated SMB share-list -> Disable cycle on ShinPc. Enable was scoped to Wi-Fi 192.168.1.11 / Private and one Unix source 192.168.1.20; authenticated `smbclient -L` listed ADMIN$, C$, IPC$. Disable restored LanmanServer Stopped/Disabled, AutoShareWks=0, removed the PhotoBooth Allow rule, retained all three effective Block rules, restored Wi-Fi to Public, and the Unix TCP 445 / smbclient probes then timed out. No photo/session contents were accessed. The UI and first-install provisioning integration is now in the Windows Preview: Settings > Remote administration reads live service/registry/firewall state, lists active physical adapters, and invokes the helper through UAC; first-time release-package installs apply Disable before switching the active version, while upgrades preserve the operator's existing choice. The extended Settings smoke and package-helper hash/install smoke passed. See [ADR 0031](../../docs/adr/0031-opt-in-windows-smb-administration.md) and [the current handoff](../../HANDOFF_2026-11-17.md).
+**Validation status (2026-11-17):** the operator completed an actual UAC Enable -> authenticated SMB share-list -> Disable cycle on ShinPc. Enable was scoped to Wi-Fi 192.168.1.11 / Private and one Unix source 192.168.1.20; authenticated `smbclient -L` listed ADMIN$, C$, IPC$. Disable restored LanmanServer Stopped/Disabled, AutoShareWks=0, removed the PhotoBooth Allow rule, retained all three effective Block rules, restored Wi-Fi to Public, and the Unix TCP 445 / smbclient probes then timed out. No photo/session contents were accessed. The UI and first-install provisioning integration is now in the Windows Preview: Settings > Remote administration reads live service/registry/firewall state, lists active physical adapters, and invokes the helper through UAC; first-time release-package installs apply Disable before switching the active version, while upgrades preserve the operator's existing choice. The extended Settings smoke and package-helper hash/install smoke passed. See [ADR 0031](../../docs/adr/0031-opt-in-windows-smb-administration.md) and [the current handoff](../../HANDOFF_LATEST.md).
 
 The live Enable test used only the allowlisted source. Denial from a separate unlisted host, reboot persistence, IPv6, other network profiles, and disposable-VM behavior were not tested; do not claim those as verified. The operator accepted the tested Enable/Disable scope as sufficient to proceed with this integration.
 
@@ -118,3 +118,21 @@ The initial post-check incorrectly treated any listener as Disable failure. The 
 - Disable now verifies LanmanServer Stopped/Disabled, AutoShareWks=0, absence of the app Allow rule, and exact effective ActiveStore block filters before reporting success. Remaining PID 4 kernel listeners are warnings, not an automatic failure.
 
 Read-only validation after the correction passed: PowerShell AST parse, repeated-disable share preflight, and actual ActiveStore filter verification for all three managed block rules. No further state-changing Disable/Enable was run during this follow-up. Current ShinPc is already in the service/registry/firewall default-off state; repeat remote reachability from Unix after this state change is still required.
+
+## Windows LAN guest-delivery rule after an abnormal exit
+
+This separate tool handles only the PhotoBooth LAN guest-delivery rule, not SMB. Stop **all** PhotoBooth instances and keep them stopped until cleanup finishes. In an elevated PowerShell, list possible identities and inspect the matching rule:
+
+```powershell
+Get-NetFirewallRule -PolicyStore PersistentStore | Where-Object { $_.Name -clike 'PhotoBooth-LAN-Delivery-*' } | Select-Object Name, Group, Description
+$rule = 'PhotoBooth-LAN-Delivery-PASTE-EXACT-IDENTITY'
+.\tools\self-service\repair-lan-firewall-windows.ps1 -Action Inspect -RuleName $rule
+```
+
+The placeholder is not a valid identity. Review the exact rule and its program, interface, addresses and port. Only after determining it belongs to the stopped booth, remove that one identity:
+
+```powershell
+.\tools\self-service\repair-lan-firewall-windows.ps1 -Action Remove -RuleName $rule -ConfirmRuleName $rule -ConfirmPlayerStopped
+```
+
+The helper rejects mismatched ownership, unexpected filters and any listener on the rule's port. It does not close applications, request UAC or perform unattended recovery. The listener check is not a cross-process lock; starting a booth concurrently can race cleanup. If ownership or inactivity is uncertain, do not remove the rule. The mock checks can be run without elevation with `powershell -NoProfile -File .\tools\self-service\repair-lan-firewall-windows.test.ps1`.

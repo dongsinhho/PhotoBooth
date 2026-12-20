@@ -6,7 +6,7 @@ Status: Wails v2.17.1 is selected as the production desktop UI for Windows 11 x6
 
 ## Current engineering handoff
 
-The latest implementation state, verified test results, environment constraints and next acceptance gates are tracked in [HANDOFF_2026-12-06-wails-production-deployment.md](HANDOFF_2026-12-06-wails-production-deployment.md).
+The latest implementation state, verified test results, environment constraints and next acceptance gates are tracked in [HANDOFF_LATEST.md](HANDOFF_LATEST.md).
 
 ## Self-service setup and support
 

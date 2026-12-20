@@ -33,7 +33,7 @@ Future LAN/cloud delivery or provider-backed payment must not require capture/pr
 - Unit tests cover the disabled gate, cancellation/invalid session identity and unsupported QR mode rejection.
 - Workflow regression verifies payment-gate denial leaves the session workspace unclaimed and does not open the fake camera.
 - Session/workflow tests verify schema-v2 manifests require explicit local/disabled policy fields and reject unimplemented modes.
-- Root CLI and Wails Go suites pass. Full repository/vet/build/UI smoke results are recorded in HANDOFF_2026-11-07.md.
+- Root CLI and Wails Go suites pass. Full repository/vet/build/UI smoke results are recorded in HANDOFF_LATEST.md.
 
 ### End-to-end local/offline policy acceptance follow-up (2026-11-08)
 

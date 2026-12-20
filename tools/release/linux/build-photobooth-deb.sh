@@ -17,6 +17,7 @@ done
 command -v dpkg-deb >/dev/null
 command -v dpkg-shlibdeps >/dev/null
 command -v file >/dev/null
+command -v go >/dev/null
 binary="$(realpath "$binary")"
 output_dir="$(mkdir -p "$output_dir" && realpath "$output_dir")"
 repo_root="$(cd "$(dirname "$0")/../../.." && pwd)"
@@ -28,6 +29,8 @@ arch="$(dpkg --print-architecture)"
 file "$binary" | grep -q 'ELF 64-bit.*x86-64' || { echo "Binary is not Linux amd64 ELF." >&2; exit 1; }
 mkdir -p "$package_root/DEBIAN" "$package_root/usr/lib/photobooth" "$package_root/usr/bin" "$package_root/usr/share/applications" "$package_root/usr/share/icons/hicolor/256x256/apps" "$package_root/usr/share/doc/photobooth"
 install -m 0755 "$binary" "$package_root/usr/lib/photobooth/PhotoBooth"
+(cd "$repo_root" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o "$package_root/usr/lib/photobooth/lan-firewall-helper" ./apps/lan-firewall-helper)
+chmod 0755 "$package_root/usr/lib/photobooth/lan-firewall-helper"
 install -m 0755 "$repo_root/tools/release/linux/photobooth-launcher.sh" "$package_root/usr/bin/photobooth"
 install -m 0755 "$repo_root/tools/release/linux/photobooth-autostart.sh" "$package_root/usr/bin/photobooth-autostart"
 install -m 0755 "$repo_root/tools/release/linux/set-photobooth-autostart.sh" "$package_root/usr/lib/photobooth/set-photobooth-autostart.sh"

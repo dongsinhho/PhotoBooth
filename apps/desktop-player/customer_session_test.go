@@ -78,3 +78,22 @@ func TestCustomerTokenResolvesOnlyInsideWailsRuntime(t *testing.T) {
 		t.Fatal("stale customer token was accepted")
 	}
 }
+
+func TestPartialRenderedSessionExposesOutputRetry(t *testing.T) {
+	for _, tc := range []struct {
+		captured int
+		want     bool
+	}{{2, true}, {0, false}, {4, false}} {
+		data, err := json.Marshal(PlayerSession{State: "failed", Captured: tc.captured, Total: 3, RenderedPath: "rendered.jpg"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var view customerPlayerSession
+		if err := json.Unmarshal(data, &view); err != nil {
+			t.Fatal(err)
+		}
+		if view.OutputRetryAvailable != tc.want {
+			t.Fatalf("captured=%d retry=%v want %v", tc.captured, view.OutputRetryAvailable, tc.want)
+		}
+	}
+}

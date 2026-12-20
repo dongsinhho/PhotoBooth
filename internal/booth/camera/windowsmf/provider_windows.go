@@ -392,6 +392,18 @@ type startupResult struct {
 	err  error
 }
 
+// streamCapabilities describes what the active Media Foundation MJPEG stream
+// can actually provide. Still photos are persisted from frames read from this
+// stream; no separate still-image camera mode is required.
+func streamCapabilities(resolutions []camera.Resolution) camera.Capabilities {
+	return camera.Capabilities{
+		Preview:                true,
+		FrameCaptureFromStream: true,
+		StillCapture:           true,
+		Resolution:             append([]camera.Resolution(nil), resolutions...),
+	}
+}
+
 type openedCamera struct {
 	device  *mf.Device
 	capture *mf.CaptureSync
@@ -500,11 +512,7 @@ func (w *captureWorker) run(options Options) {
 
 	info := camera.Info{
 		ID: selectedDevice.SymbolLink, Name: selectedDevice.Name, OS: runtime.GOOS, Backend: "media-foundation",
-		Capabilities: camera.Capabilities{
-			Preview:                true,
-			FrameCaptureFromStream: true,
-			Resolution:             resolutions,
-		},
+		Capabilities: streamCapabilities(resolutions),
 	}
 	w.ready <- startupResult{info: info}
 

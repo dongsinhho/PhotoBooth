@@ -96,6 +96,21 @@ jobs:
         shell: pwsh
         run: .\run-photobooth.ps1 -NoLaunch
 
+      - name: Normalize generated bindings and verify source contents
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $path = Resolve-Path 'apps/desktop-player/frontend/wailsjs/go/models.ts'
+          $content = [IO.File]::ReadAllText($path)
+          $content = [regex]::Replace($content, '(?m)^[\t ]+$', '')
+          [IO.File]::WriteAllText($path, $content, [Text.UTF8Encoding]::new($false))
+          git diff --exit-code --no-ext-diff --
+          if ($LASTEXITCODE -ne 0) { throw 'Tracked source changed during the build.' }
+          git diff --cached --exit-code --no-ext-diff --
+          if ($LASTEXITCODE -ne 0) { throw 'Staged source changed during the build.' }
+          $untracked = @(git ls-files --others --exclude-standard)
+          if ($LASTEXITCODE -ne 0 -or $untracked.Count -ne 0) { throw 'Unexpected untracked source files remain after the build.' }
+
       - name: Run third-party notices package smoke
         shell: pwsh
         run: .\tools\release\windows\release-third-party-notices-smoke.ps1
@@ -110,6 +125,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Windows release package creation failed.' }
           $package = Get-ChildItem $out -Filter '*.zip' | Select-Object -First 1
           if (!$package) { throw 'Windows release package ZIP was not produced.' }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [IO.Compression.ZipFile]::OpenRead($package.FullName)
+          try {
+            $entry = $archive.GetEntry('release-manifest.json')
+            if (!$entry) { throw 'Unsigned preview manifest is missing.' }
+            $reader = [IO.StreamReader]::new($entry.Open())
+            try { $manifest = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
+            if ($manifest.source.git_revision -ne $env:GITHUB_SHA -or $manifest.source.working_tree_dirty -ne $false) {
+              throw 'Preview provenance does not match the clean checked-out commit.'
+            }
+          } finally { $archive.Dispose() }
           .\tools\release\windows\New-PhotoBoothWindowsInstaller.ps1 -Version "$env:PREVIEW_VERSION" -PackagePath $package.FullName -OutputDirectory $out -MakensisPath "$env:MAKENSIS_PATH" -AllowUnsignedPreview
           if ($LASTEXITCODE -ne 0) { throw 'NSIS installer build failed.' }
           $installer = Get-ChildItem $out -Filter '*-Setup.exe' | Select-Object -First 1

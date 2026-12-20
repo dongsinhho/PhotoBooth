@@ -2,7 +2,7 @@
 
 **Status:** Self-build/development quickstart; not a signed end-user installer\
 **Reference setup:** Windows 11 Pro 64-bit build 26200, AMD Ryzen 5 8600G / Radeon 760M, Logitech B525 HD Webcam, Windows Media Foundation, local JPEG output\
-**Last reviewed:** 2026-10-30
+**Last reviewed:** 2026-12-20 (status and preview availability)
 
 This guide gets a developer or self-builder from a repository checkout to a synthetic demo and then, optionally, a real B525 capture. It describes the currently implemented local workflow only. It is not a claim that every Windows camera, laptop camera, printer, or Linux distribution is supported.
 
@@ -16,11 +16,12 @@ This guide gets a developer or self-builder from a repository checkout to a synt
 | Local station config schema v2 and schema-v1 frame | Implemented; schema-v1 station profiles migrate in memory |
 | Local .pbframe validate/install/activate/rollback/uninstall | Implemented |
 | Wails touch-first kiosk shell | Selected production UI framework; target-hardware and installer acceptance pending |
-| Physical printer | Isolated Windows GDI target and DS-RX1 virtual-queue smoke only; not connected to guest sessions and not physically accepted |
-| LAN photo sharing, cloud upload, QR payment | Not implemented |
+| Physical printer | Optional Windows printer integration has virtual-queue and test-fixture evidence only; no physical printer/media acceptance |
+| LAN photo sharing | Optional, operator-started session-scoped delivery; Windows/iPhone testing is documented, broader device and native Ubuntu acceptance remain open |
+| Cloud photo upload, QR payment | Not available in the guest workflow |
 | Laptop integrated camera and Linux hardware | Not validated |
 
-PhotoBooth is transitioning to open source under MIT for project-owned code. This repository checkout and Wails shell are engineering/development artifacts, not a published installer. Third-party notices and packaged assets remain subject to the license audit. See docs/knowledge-base/LICENSE_STRATEGY.md and docs/CODE_SIGNING_POLICY.md.
+PhotoBooth-owned code is licensed under MIT; third-party components retain their own licenses. An [unsigned Windows preview installer](https://github.com/dongsinhho/PhotoBooth/releases/tag/v0.1.0-preview.1) is available for testing, not production use. Its first-install provisioning can change system-wide SMB settings after confirmation; review the release warnings before installation. SignPath approval and production signing remain pending. See [licensing strategy](knowledge-base/LICENSE_STRATEGY.md), [third-party notices](../THIRD_PARTY_NOTICES.md) and [code signing policy](CODE_SIGNING_POLICY.md).
 
 ## 2. Reference hardware and software
 
@@ -37,7 +38,7 @@ The evidence-backed reference configuration is:
 
 The selected Wails desktop application is a separate module: Wails v2.17.1, Go 1.26.0 or newer, Node.js 22 and WebView2 Runtime. Keep its toolchain separate from the root module. Linux has a shared Wails build, but native Ubuntu 24.04 hardware acceptance remains a separate gate.
 
-No physical printer is part of the reference configuration. A separate Windows GDI printer target and durable intent wrapper have only been exercised through the DS-RX1 virtual queue; they are not connected to the guest workflow and have not passed physical printer/media acceptance. The validated guest output target remains local file storage.
+No physical printer is part of the reference configuration. The optional Windows printer target and durable intent wrapper have fixture and virtual-queue evidence but have not passed physical printer/media acceptance. The validated guest output target remains local file storage.
 
 ## 3. Prerequisites
 
@@ -141,7 +142,7 @@ Replace the example ID with the failed session's actual ID. The command verifies
 - [ ] Final local photo.jpg exists and opens.
 - [ ] The operator knows where session captures and final output are stored.
 - [ ] Disk free space, profile backup and photo retention policy are understood.
-- [ ] Printer, LAN, cloud and payment are not represented as available until separately implemented and tested.
+- [ ] Enable optional LAN or printer features only after reviewing their documented limitations and testing the intended hardware/network; cloud delivery and payment remain unavailable in the guest workflow.
 
 For compatibility evidence, use knowledge-base/CAMERA_COMPATIBILITY_MATRIX.md and submit a privacy-safe COMPATIBILITY_REPORT_TEMPLATE.md.
 

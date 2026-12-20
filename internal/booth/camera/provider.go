@@ -3,6 +3,7 @@ package camera
 import (
 	"context"
 	"errors"
+	"time"
 )
 
 // ErrStreamUnavailable indicates that a provider could not read from its active
@@ -47,6 +48,32 @@ type PreviewProvider interface {
 	Preview(ctx context.Context) ([]byte, error)
 }
 
+// VideoRecordingProvider is an optional camera extension. A recorder owns
+// exactly one active recording at a time and must finalize/close its output
+// before StopVideoRecording returns. A provider must not advertise support
+// unless it can enforce the requested duration and byte limits.
+type VideoRecordingProvider interface {
+	StartVideoRecording(ctx context.Context, request VideoRecordingRequest) error
+	StopVideoRecording(ctx context.Context) (VideoRecordingResult, error)
+}
+
+type VideoRecordingRequest struct {
+	OutputPath  string
+	Width       int
+	Height      int
+	FPS         float64
+	MaxDuration time.Duration
+	MaxBytes    int64
+}
+
+type VideoRecordingResult struct {
+	Path      string
+	StartedAt time.Time
+	EndedAt   time.Time
+	SizeBytes int64
+	MediaType string
+}
+
 type Info struct {
 	ID           string
 	Name         string
@@ -60,6 +87,7 @@ type Capabilities struct {
 	FrameCaptureFromStream bool
 	StillCapture           bool
 	RemoteTrigger          bool
+	VideoRecording         bool
 	Resolution             []Resolution
 }
 

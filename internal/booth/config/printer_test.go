@@ -49,7 +49,7 @@ func TestLoadMigratesSchemaV1ToV2WithoutRewritingSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(persisted), `"schema_version": 2`) ||
+	if !strings.Contains(string(persisted), `"schema_version": 3`) ||
 		!strings.Contains(string(persisted), `"printer"`) ||
 		!strings.Contains(string(persisted), `"enabled": false`) {
 		t.Fatalf("explicit save did not persist the v2 disabled printer policy: %s", persisted)
@@ -147,7 +147,7 @@ func TestPrinterSettingsRoundTripAndRemainDisabledByDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), `"schema_version": 2`) {
+	if !strings.Contains(string(data), `"schema_version": 3`) {
 		t.Fatalf("saved printer profile did not use config schema v2: %s", data)
 	}
 
@@ -184,11 +184,33 @@ func TestCanonicalStoreConfigV2ExampleLoadsWithPrintingDisabled(t *testing.T) {
 		t.Fatalf("Load canonical schema-v2 example: %v", err)
 	}
 	if cfg.SchemaVersion != CurrentSchemaVersion || cfg.Camera.Provider != "fake" ||
-		cfg.MediaDelivery.Mode != MediaDeliveryModeLocal || cfg.Payment.Mode != PaymentModeDisabled {
+		cfg.MediaDelivery.Mode != MediaDeliveryModeLocal || cfg.Payment.Mode != PaymentModeNotRequired {
 		t.Fatalf("canonical example policy mismatch: %+v", cfg)
 	}
 	if cfg.Printer.Enabled || cfg.Printer.QueueName != "" || cfg.Printer.MediaForm != "" ||
 		cfg.Printer.Orientation != PrinterOrientationPortrait || cfg.Printer.Transform.FlipVertical {
 		t.Fatalf("canonical example must keep printing disabled and unconfigured: %+v", cfg.Printer)
+	}
+}
+
+
+func TestCanonicalStoreConfigV3ExampleLoadsWithSafeModuleDefaults(t *testing.T) {
+	path := filepath.Join("..", "..", "..", "examples", "store-config-v3.json")
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load canonical schema-v3 example: %v", err)
+	}
+	if cfg.SchemaVersion != CurrentSchemaVersion || cfg.Payment.Mode != PaymentModeNotRequired {
+		t.Fatalf("canonical v3 version/payment mismatch: version=%d payment=%q", cfg.SchemaVersion, cfg.Payment.Mode)
+	}
+	if !cfg.Modules.PhotoSession.Enabled || !cfg.Modules.OutputEditing.Enabled || !cfg.Modules.SaveExport.Enabled ||
+		cfg.Modules.Payment.Enabled {
+		t.Fatalf("canonical v3 module policy mismatch: %+v", cfg.Modules)
+	}
+	if !cfg.Export.Local.Enabled || cfg.Export.Cloud.Enabled || cfg.Export.Printer.Enabled {
+		t.Fatalf("canonical v3 export policy mismatch: %+v", cfg.Export)
+	}
+	if cfg.Capture.SessionDuration != "60s" || len(cfg.Capture.TriggerSources) != 2 || cfg.Capture.Video.Enabled {
+		t.Fatalf("canonical v3 session policy mismatch: %+v", cfg.Capture)
 	}
 }
