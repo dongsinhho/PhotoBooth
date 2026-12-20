@@ -1,6 +1,6 @@
 ﻿# Hướng dẫn dùng thử PhotoBooth trên Windows
 
-PhotoBooth là phần mềm mã nguồn mở dành cho người tự làm booth. Bản 0.1.0-preview.1 là bản thử nghiệm sớm: hãy dùng máy thử và ảnh thử, không phụ thuộc vào ứng dụng trong sự kiện quan trọng.
+PhotoBooth là phần mềm mã nguồn mở dành cho người tự làm booth. Bản 0.1.0-preview.2 là bản thử nghiệm sớm: hãy dùng máy thử và ảnh thử, không phụ thuộc vào ứng dụng trong sự kiện quan trọng.
 
 ## Trước khi tải
 
@@ -11,8 +11,8 @@ PhotoBooth là phần mềm mã nguồn mở dành cho người tự làm booth.
 
 ## Tải và kiểm tra
 
-1. Mở [trang phát hành preview](https://github.com/dongsinhho/PhotoBooth/releases/tag/v0.1.0-preview.1), đọc cảnh báo và tải `PhotoBooth-0.1.0-preview.1-Setup.exe` cùng tệp `.sha256`.
-2. Trong PowerShell tại thư mục tải, chạy `Get-FileHash .\PhotoBooth-0.1.0-preview.1-Setup.exe -Algorithm SHA256` và so sánh với nội dung tệp `.sha256`. Hai giá trị phải giống nhau. Checksum giúp kiểm tra tệp có khớp bản công bố, **không thay thế chữ ký nhà phát hành**.
+1. Mở [trang phát hành preview](https://github.com/dongsinhho/PhotoBooth/releases/tag/v0.1.0-preview.2), đọc cảnh báo và tải `PhotoBooth-0.1.0-preview.2-Setup.exe` cùng tệp `.sha256`.
+2. Trong PowerShell tại thư mục tải, chạy `Get-FileHash .\PhotoBooth-0.1.0-preview.2-Setup.exe -Algorithm SHA256` và so sánh với nội dung tệp `.sha256`. Hai giá trị phải giống nhau. Checksum giúp kiểm tra tệp có khớp bản công bố, **không thay thế chữ ký nhà phát hành**.
 3. Nếu đồng ý với các thay đổi được trình cài đặt mô tả, chạy Setup và làm theo hướng dẫn. Nếu không phù hợp, dừng cài đặt.
 
 ## Trải nghiệm
