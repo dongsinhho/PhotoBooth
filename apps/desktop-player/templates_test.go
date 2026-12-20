@@ -1,6 +1,10 @@
 package main
 
 import (
+	"context"
+	stationconfig "github.com/dongsinhho/PhotoBooth/internal/booth/config"
+	"github.com/dongsinhho/PhotoBooth/internal/booth/framepackage"
+	"path/filepath"
 	"testing"
 )
 
@@ -10,8 +14,8 @@ func TestBundledFrameTemplatesInstallAndValidate(t *testing.T) {
 		t.Fatal(err)
 	}
 	items := listFrameTemplates(framesDir)
-	if len(items) != 3 {
-		t.Fatalf("template count=%d, want 3: %+v", len(items), items)
+	if len(items) != 5 {
+		t.Fatalf("template count=%d, want 5: %+v", len(items), items)
 	}
 	want := map[int]bool{3: false, 4: false, 5: false}
 	for _, item := range items {
@@ -24,5 +28,51 @@ func TestBundledFrameTemplatesInstallAndValidate(t *testing.T) {
 		if !found {
 			t.Errorf("missing %d-slot template", slots)
 		}
+	}
+}
+
+func TestStarterCatalogNewProfileAndExistingProfilePreserved(t *testing.T) {
+	base := t.TempDir()
+	app := NewApp()
+	app.playerDataDir = base
+	settings, err := app.GetPlayerSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := stationconfig.Load(settings.ConfigPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Frame.AllowedPackages) != 5 || len(cfg.Frame.AllowedFilterPresets) != 10 {
+		t.Fatalf("unexpected starter catalog: %+v", cfg.Frame)
+	}
+	if cfg.Frame.DefaultPackage != "minimal-three-strip" {
+		t.Fatalf("unexpected default package: %s", cfg.Frame.DefaultPackage)
+	}
+	manager := framepackage.NewManager(filepath.Join(base, "frames"))
+	installed, err := manager.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(installed) != 5 {
+		t.Fatalf("installed frames=%d", len(installed))
+	}
+	cfg.Frame.AllowedPackages = nil
+	cfg.Frame.DefaultPackage = ""
+	cfg.Frame.AllowedFilterPresets = nil
+	if err := stationconfig.Save(settings.ConfigPath, cfg); err != nil {
+		t.Fatal(err)
+	}
+	next := NewApp()
+	next.playerDataDir = base
+	if _, err := next.GetPlayerSettings(); err != nil {
+		t.Fatal(err)
+	}
+	reloaded, err := stationconfig.Load(settings.ConfigPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reloaded.Frame.AllowedPackages) != 0 || len(reloaded.Frame.AllowedFilterPresets) != 0 {
+		t.Fatalf("existing profile was changed: %+v", reloaded.Frame)
 	}
 }

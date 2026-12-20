@@ -99,3 +99,7 @@ An interrupted activation is reconciled on the next package-state refresh: if th
 ## Not in schema v1
 
 Full themes/UI styling, arbitrary assets/ trees, animation, multiple preview images, custom fonts, remote downloads, package signatures, publisher trust, retention policies/automatic garbage collection, in-app frame editor, public catalog, paid content, moderation/takedown workflows and entitlement/payment handling remain future work. They must not be described as implemented by the current package manager.
+
+## Starter editing catalog for new profiles
+
+New desktop profiles install five local declarative frame packages (three three-photo strips, a four-photo grid and a five-photo strip) and enable the ten built-in filters. The default capture quota is three, so four- and five-slot layouts require an increased capture quota. Original remains available. Existing station profiles and their allowlists are not automatically changed. Selecting a different standalone frame in Operator Settings or activating a package switches the station back to that single active frame; the starter catalog remains installed. The packages contain no executable content. Physical hardware and visual acceptance are separate from automated Wails API tests.

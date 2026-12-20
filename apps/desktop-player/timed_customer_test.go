@@ -130,7 +130,7 @@ func TestTimedCustomerSessionAcceptsTriggersAndEndsIntoEditing(t *testing.T) {
 	ready := app.player.timedSessionReady
 	app.mu.Unlock()
 	if !ready {
-		t.Fatal("timed session never reached the camera-ready boundary")
+		t.Fatalf("timed session never reached camera-ready: %+v", app.CurrentPhotoSession())
 	}
 	app.mu.Lock()
 	var interval time.Duration
@@ -172,6 +172,13 @@ func TestTimedCustomerSessionAcceptsTriggersAndEndsIntoEditing(t *testing.T) {
 	for time.Now().Before(finalDeadline) {
 		current := app.CurrentPhotoSession()
 		if current.State == string(session.Editing) {
+			options, err := app.GetPhotoSessionEditingOptions(started.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(options.Frames) != 5 || len(options.Filters) != 10 {
+				t.Fatalf("starter editing options: frames=%d filters=%d", len(options.Frames), len(options.Filters))
+			}
 			manifest, err := session.ReadManifest(filepath.Join(app.workDir, started.ID))
 			if err != nil {
 				t.Fatalf("ReadManifest: %v", err)

@@ -234,6 +234,11 @@ func (a *App) SavePlayerSettings(settings PlayerSettings) (PlayerSettings, error
 	}
 	cfg.Storage.SessionRetentionDays = settings.SessionRetentionDays
 	cfg.Storage.OutputRetentionDays = settings.OutputRetentionDays
+	if !sameLocalPath(framePath, currentFramePath) {
+		// A manually selected JSON frame replaces the package catalog.
+		cfg.Frame.AllowedPackages = nil
+		cfg.Frame.DefaultPackage = ""
+	}
 	cfg.Frame.ConfigPath = framePath
 	cfg.Storage.SessionsDir = a.workDir
 	cfg.Storage.OutputDir = a.outputDir
@@ -359,6 +364,9 @@ func (a *App) loadStationConfig(base string) error {
 		cfg.Frame.ConfigPath = defaultFrame
 		cfg.Storage.SessionsDir = workDir
 		cfg.Storage.OutputDir = outputDir
+		if err := installDefaultEditingCatalog(framesDir, &cfg); err != nil {
+			return fmt.Errorf("install default editing catalog: %w", err)
+		}
 		if err := stationconfig.Save(configPath, cfg); err != nil {
 			return fmt.Errorf("create default station config: %w", err)
 		}
