@@ -1,8 +1,8 @@
 # Licensing Strategy
 
-**Status:** Open-source transition accepted by product owner; exact OSI license and full source/asset audit pending
+**Status:** MIT selected for PhotoBooth-owned code; third-party obligations and SignPath eligibility remain subject to review
 **Supersedes:** Controlled-core licensing direction recorded 2026-10-25
-**Last updated:** 2026-11-26
+**Last updated:** 2026-12-20
 **Decision record:** [ADR 0037](../adr/0037-transition-to-open-source-and-signpath-foundation.md)
 
 ## Product and business model
@@ -22,13 +22,7 @@ This file records current product intent and transition status; it is not final 
 
 ## Open-source license
 
-The exact license has not yet been selected. **MIT is recommended** because it is permissive, straightforward, supports commercial use and redistribution, and aligns with broad adoption and optional paid support. The owner must confirm the license before the root LICENSE file is created.
-
-Other candidates:
-- GPL-3.0-only: permits commercial use and modification, but imposes copyleft/source obligations when distributing covered binaries.
-- Apache-2.0: permissive with an explicit patent grant and additional notice requirements.
-
-Do not retain a proprietary core, prohibit modifications/derivative works, or use commercial dual licensing if applying for SignPath Foundation's free OSS certificate. Do not describe the project as MIT/GPL/Apache until that exact license is selected and published.
+The owner selected MIT for PhotoBooth-owned code, and the root [LICENSE](../../LICENSE) records that choice. Commercial use, modification and redistribution are allowed under its terms. MIT does not replace licenses or notices for third-party components and assets; see [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md). SignPath Foundation acceptance has not been established.
 
 ## Rights and consequences of the open-source transition
 
@@ -66,13 +60,13 @@ The SignPath Foundation certificate is issued to SignPath Foundation; the Window
 
 ## Migration gates
 
-1. Owner selects the exact OSI license (MIT recommended).
+1. Owner selects the exact OSI license: MIT selected and root LICENSE published.
 2. Complete source/dependency/asset license audit and resolve incompatible items.
 3. Add the root license and required third-party notices.
 4. Update README, PRD, product brief, ADRs and public project pages to remove controlled-core restrictions.
 5. Publish a real release/download page and public Code signing policy.
 6. Establish MFA and author/reviewer/approver roles; configure GitHub rules/review.
-7. Apply to SignPath Foundation and wait for acceptance.
+7. Apply to SignPath Foundation and wait for acceptance: application submitted; review pending.
 8. Implement the GitHub Trusted Build System workflow using the supported SignPath action, with manual release approval.
 9. Verify signature, origin metadata, installer behavior and Windows warnings before public release.
 
