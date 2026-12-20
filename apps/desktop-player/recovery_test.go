@@ -334,6 +334,7 @@ func TestContinueRecoveredPhotoEditingReconcilesOneReservedPublishedCapture(t *t
 			CameraProvider:   "fake",
 			Camera:           camera.Capabilities{StillCapture: true, Preview: true},
 			LegacyFrameReady: true, LegacyFrameSlotCount: 3,
+			SupportedFilters: cfg.Frame.AllowedFilterPresets,
 		},
 	}
 	profile, err := workflow.BuildModularProfileSnapshot(cfg, readiness)
@@ -1241,6 +1242,7 @@ func TestContinueRecoveredPhotoEditingAfterCommittedTimedCaptureWithoutPendingRe
 			CameraProvider:   "fake",
 			Camera:           camera.Capabilities{StillCapture: true, Preview: true},
 			LegacyFrameReady: true, LegacyFrameSlotCount: 3,
+			SupportedFilters: cfg.Frame.AllowedFilterPresets,
 		},
 	}
 	profile, err := workflow.BuildModularProfileSnapshot(cfg, readiness)

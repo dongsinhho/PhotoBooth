@@ -22,7 +22,7 @@ This file records current product intent and transition status; it is not final 
 
 ## Open-source license
 
-The owner selected MIT for PhotoBooth-owned code, and the root [LICENSE](../../LICENSE) records that choice. Commercial use, modification and redistribution are allowed under its terms. MIT does not replace licenses or notices for third-party components and assets; see [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md). SignPath Foundation acceptance has not been established.
+The owner selected MIT for PhotoBooth-owned code, and the root [LICENSE](../../LICENSE) records that choice. Commercial use, modification and redistribution are allowed under its terms. MIT does not replace licenses or notices for third-party components and assets; see [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md). The SignPath Foundation application was declined due to insufficient public visibility; the project may reapply when broader recognition is established.
 
 ## Rights and consequences of the open-source transition
 
@@ -66,7 +66,7 @@ The SignPath Foundation certificate is issued to SignPath Foundation; the Window
 4. Update README, PRD, product brief, ADRs and public project pages to remove controlled-core restrictions.
 5. Publish a real release/download page and public Code signing policy.
 6. Establish MFA and author/reviewer/approver roles; configure GitHub rules/review.
-7. Apply to SignPath Foundation and wait for acceptance: application submitted; review pending.
+7. Apply to SignPath Foundation and wait for acceptance: application declined for insufficient public visibility; reapplication is possible after broader recognition.
 8. Implement the GitHub Trusted Build System workflow using the supported SignPath action, with manual release approval.
 9. Verify signature, origin metadata, installer behavior and Windows warnings before public release.
 

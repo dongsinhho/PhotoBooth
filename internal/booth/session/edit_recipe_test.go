@@ -3,6 +3,7 @@ package session
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -251,5 +252,39 @@ func TestWriteManifestKeepsConfirmedEditRecipeImmutable(t *testing.T) {
 	}
 	if reloaded.EditRecipe == nil || !SameFrozenEditRecipe(*manifest.EditRecipe, *reloaded.EditRecipe) {
 		t.Fatal("confirmed recipe changed during normal manifest lifecycle update")
+	}
+}
+
+func TestRepeatCaptureIntoLargerThanQuotaFrame(t *testing.T) {
+	for _, slots := range []int{4, 5} {
+		t.Run(fmt.Sprint(slots), func(t *testing.T) {
+			digest := testDigest([]byte("default"))
+			other := testDigest([]byte("larger"))
+			profile := editRecipeTestProfile(digest, other)
+			profile.Frames.AllowedPackages[1].SlotCount = slots
+			m := editRecipeTestManifest(profile, digest)
+			m.CompletedShots = 1
+			m.ProfileSnapshot.Modules.OutputEditing.Enabled = true
+			m.PhotoSession = &PhotoSessionRuntimeSnapshot{Status: PhotoSessionFinalized, SuccessfulStillPhotos: 1}
+			ids := make([]string, slots)
+			for i := range ids {
+				ids[i] = "capture-01.jpg"
+			}
+			recipe := EditRecipe{SchemaVersion: EditRecipeSchemaVersion, SelectedCaptureIDs: ids, FramePackageID: "secondary", FramePackageVersion: "2.0.0", FrameAssetFile: "frame-package-001.json", FrameDefinitionSHA256: other, FrameSlotCount: slots}
+			recipe.ConfirmedAt = m.UpdatedAt
+			sealed, err := SealEditRecipe(recipe)
+			if err != nil {
+				t.Fatal(err)
+			}
+			m.EditRecipe = &sealed
+			if err := validateEditRecipe(m, m.EditRecipe); err != nil {
+				t.Fatalf("repeat into %d slots: %v", slots, err)
+			}
+
+			m.ProfileSnapshot.Frames.AllowedPackages[0].SlotCount = 1
+			if err := validateEditRecipe(m, m.EditRecipe); err == nil {
+				t.Fatal("repetition must be rejected when a frame fits")
+			}
+		})
 	}
 }

@@ -130,7 +130,7 @@ func validateEditRecipe(manifest Manifest, recipe *EditRecipe) error {
 		recipe.ConfirmedAt.After(manifest.UpdatedAt) {
 		return errors.New("edit recipe confirmation timestamp is invalid")
 	}
-	if len(recipe.SelectedCaptureIDs) < 1 || len(recipe.SelectedCaptureIDs) > manifest.ExpectedShots ||
+	if len(recipe.SelectedCaptureIDs) < 1 || len(recipe.SelectedCaptureIDs) > 12 ||
 		recipe.FrameSlotCount != len(recipe.SelectedCaptureIDs) {
 		return errors.New("edit recipe must map exactly one selected capture to each frame slot")
 	}
@@ -149,6 +149,9 @@ func validateEditRecipe(manifest Manifest, recipe *EditRecipe) error {
 				reuseAllowed = false
 			}
 		}
+	}
+	if len(recipe.SelectedCaptureIDs) > manifest.ExpectedShots && !reuseAllowed {
+		return errors.New("frame slots exceed the capture quota and photo repetition is not permitted")
 	}
 	for index, id := range recipe.SelectedCaptureIDs {
 		if !strings.HasPrefix(id, "capture-") || !strings.HasSuffix(id, ".jpg") {

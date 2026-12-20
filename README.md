@@ -191,4 +191,4 @@ The feedback/interview guide is optional and not a project gate. Next validate i
 
 PhotoBooth-owned code is licensed under the MIT License; see [LICENSE](LICENSE). Third-party dependencies and assets retain their own license terms and notices. The dependency/asset audit is in progress; see the [draft third-party notice inventory](THIRD_PARTY_NOTICES.md).
 
-The project intends to use free code signing provided by SignPath.io, certificate by SignPath Foundation. Signing is not active until SignPath accepts the project and the GitHub Trusted Build configuration is completed. See the [Code signing policy](docs/CODE_SIGNING_POLICY.md) and [ADR 0037](docs/adr/0037-transition-to-open-source-and-signpath-foundation.md).
+The project intends to use free code signing provided by SignPath.io, certificate by SignPath Foundation. The Foundation application was declined for insufficient public visibility; signing is not active. The project may reapply after gaining broader recognition. See the [Code signing policy](docs/CODE_SIGNING_POLICY.md) and [ADR 0037](docs/adr/0037-transition-to-open-source-and-signpath-foundation.md).

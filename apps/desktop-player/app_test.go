@@ -681,7 +681,7 @@ func TestFramePackageInstallActivateAndRollbackThroughWailsAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(beforeInstall.Packages) != 0 {
+	if len(beforeInstall.Packages) != 5 {
 		t.Fatalf("ValidateFramePackage must not install content: %+v", beforeInstall.Packages)
 	}
 
@@ -724,7 +724,7 @@ func TestFramePackageInstallActivateAndRollbackThroughWailsAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(state.Packages) != 1 || !state.Packages[0].IsActive || !state.CanRollback {
+	if len(state.Packages) != 6 || !state.Packages[0].IsActive || !state.CanRollback {
 		t.Fatalf("active package/rollback state incorrect: %+v", state)
 	}
 	if err := app.UninstallFramePackage(installed.PackageID, installed.PackageVersion); err == nil || !strings.Contains(err.Error(), "currently active") {
@@ -742,7 +742,7 @@ func TestFramePackageInstallActivateAndRollbackThroughWailsAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(state.Packages) != 1 || state.Packages[0].IsActive || state.CanRollback {
+	if len(state.Packages) != 6 || state.Packages[0].IsActive || state.CanRollback {
 		t.Fatalf("rollback must keep installed package but deactivate it and clear rollback: %+v", state)
 	}
 	if _, err := os.Stat(installed.FramePath); err != nil {
@@ -755,7 +755,7 @@ func TestFramePackageInstallActivateAndRollbackThroughWailsAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(state.Packages) != 0 {
+	if len(state.Packages) != 5 {
 		t.Fatalf("package should be removed from the catalog after uninstall: %+v", state.Packages)
 	}
 }
@@ -788,7 +788,7 @@ func TestTerminalWorkflowEventDoesNotPublishFinalStateBeforePreview(t *testing.T
 		t.Run(string(terminal), func(t *testing.T) {
 			app := NewApp()
 			app.mu.Lock()
-			app.player = PlayerSession{ID: "session-fixture", State: string(session.Output), Total: 3, Message: "Writing local output…"}
+			app.player = PlayerSession{ID: "session-fixture", State: string(session.Output), Total: 3, Message: "Writing local outputâ€¦"}
 			app.playerRunning = true
 			app.mu.Unlock()
 

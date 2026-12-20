@@ -21,7 +21,7 @@ This guide gets a developer or self-builder from a repository checkout to a synt
 | Cloud photo upload, QR payment | Not available in the guest workflow |
 | Laptop integrated camera and Linux hardware | Not validated |
 
-PhotoBooth-owned code is licensed under MIT; third-party components retain their own licenses. An [unsigned Windows preview installer](https://github.com/dongsinhho/PhotoBooth/releases/tag/v0.1.0-preview.1) is available for testing, not production use. Its first-install provisioning can change system-wide SMB settings after confirmation; review the release warnings before installation. SignPath approval and production signing remain pending. See [licensing strategy](knowledge-base/LICENSE_STRATEGY.md), [third-party notices](../THIRD_PARTY_NOTICES.md) and [code signing policy](CODE_SIGNING_POLICY.md).
+PhotoBooth-owned code is licensed under MIT; third-party components retain their own licenses. An [unsigned Windows preview installer](https://github.com/dongsinhho/PhotoBooth/releases/tag/v0.1.0-preview.2) is available for testing, not production use. Its first-install provisioning can change system-wide SMB settings after confirmation; review the release warnings before installation. The SignPath Foundation application was declined for insufficient public visibility; production signing is not configured. See [licensing strategy](knowledge-base/LICENSE_STRATEGY.md), [third-party notices](../THIRD_PARTY_NOTICES.md) and [code signing policy](CODE_SIGNING_POLICY.md).
 
 ## 2. Reference hardware and software
 

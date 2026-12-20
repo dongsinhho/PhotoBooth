@@ -151,11 +151,16 @@ func (a *App) UninstallFramePackage(packageID, version string) error {
 	if err := a.requireOperator(); err != nil {
 		return err
 	}
-	configPath, currentFrame, _, err := a.beginFramePackageOperation()
+	configPath, currentFrame, cfg, err := a.beginFramePackageOperation()
 	if err != nil {
 		return err
 	}
 	defer a.endFramePackageOperation()
+	for _, allowed := range cfg.Frame.AllowedPackages {
+		if allowed == packageID {
+			return errors.New("cannot remove an allowlisted frame; update the station profile first")
+		}
+	}
 	if err := newFramePackageManager(configPath).Uninstall(context.Background(), packageID, version, currentFrame); err != nil {
 		return err
 	}
@@ -179,6 +184,8 @@ func (a *App) ActivateFramePackage(packageID, version string) (PlayerSettings, e
 		return PlayerSettings{}, err
 	}
 	cfg.Frame.ConfigPath = info.FramePath
+	cfg.Frame.AllowedPackages = nil
+	cfg.Frame.DefaultPackage = ""
 	if info.SlotCount > cfg.Capture.Shots {
 		if abortErr := manager.AbortActivation(); abortErr != nil {
 			return PlayerSettings{}, fmt.Errorf("selected frame needs %d slots but capture quota is %d; abort activation: %w", info.SlotCount, cfg.Capture.Shots, abortErr)
@@ -238,6 +245,8 @@ func (a *App) RollbackActiveFrame() (PlayerSettings, error) {
 		return PlayerSettings{}, fmt.Errorf("restored frame needs %d slots but the current capture quota is %d", slots, cfg.Capture.Shots)
 	}
 	cfg.Frame.ConfigPath = restoredPath
+	cfg.Frame.AllowedPackages = nil
+	cfg.Frame.DefaultPackage = ""
 	if err := cfg.Validate(); err != nil {
 		return PlayerSettings{}, fmt.Errorf("validate restored station config: %w", err)
 	}

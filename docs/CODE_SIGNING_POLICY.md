@@ -1,10 +1,10 @@
 # Code signing policy
 
-**Status:** Draft for SignPath Foundation application; not yet accepted or active.
+**Status:** Draft; SignPath Foundation application declined because the project lacks sufficient public visibility. No Foundation signing is active.
 
 ## Publisher and signing service
 
-Free code signing provided by SignPath.io, certificate by SignPath Foundation.
+If a future application is accepted: free code signing provided by SignPath.io, certificate by SignPath Foundation.
 
 The SignPath Foundation certificate identifies SignPath Foundation as the Windows publisher. It is not a personal code-signing certificate for the PhotoBooth maintainer. SignPath holds the signing private key in its HSM.
 

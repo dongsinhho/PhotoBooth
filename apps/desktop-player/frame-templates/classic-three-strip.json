@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "name": "Classic Three",
+  "canvas": {
+    "width": 600,
+    "height": 1800,
+    "background": "#fffaf3",
+    "border": {
+      "color": "#d8bf9f",
+      "thickness": 12
+    }
+  },
+  "slots": [
+    {
+      "id": "photo-1",
+      "x": 55,
+      "y": 70,
+      "width": 490,
+      "height": 490,
+      "fit": "cover",
+      "background": "#f5f0eb",
+      "border": {
+        "color": "#ffffff",
+        "thickness": 10,
+        "inset": 0
+      }
+    },
+    {
+      "id": "photo-2",
+      "x": 55,
+      "y": 655,
+      "width": 490,
+      "height": 490,
+      "fit": "cover",
+      "background": "#f5f0eb",
+      "border": {
+        "color": "#ffffff",
+        "thickness": 10,
+        "inset": 0
+      }
+    },
+    {
+      "id": "photo-3",
+      "x": 55,
+      "y": 1240,
+      "width": 490,
+      "height": 490,
+      "fit": "cover",
+      "background": "#f5f0eb",
+      "border": {
+        "color": "#ffffff",
+        "thickness": 10,
+        "inset": 0
+      }
+    }
+  ],
+  "text": [
+    {
+      "value": "THE PHOTO BOOTH",
+      "x": 70,
+      "y": 1740,
+      "scale": 1.2,
+      "color": "#5d5148"
+    }
+  ],
+  "jpeg_quality": 92
+}
