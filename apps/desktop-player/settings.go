@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -378,6 +379,37 @@ func (a *App) loadStationConfig(base string) error {
 		cfg.Storage.SessionsDir = workDir
 		cfg.Storage.OutputDir = outputDir
 		a.settingsError = "Saved station config is invalid and has not been overwritten: " + err.Error() + ". Review the settings and save a valid replacement."
+	}
+
+	// Upgrade only an unmodified bundled legacy frame with empty allowlists.
+	// Custom frames and explicitly configured catalogs remain untouched.
+	if err == nil && len(cfg.Frame.AllowedPackages) == 0 && len(cfg.Frame.AllowedFilterPresets) == 0 {
+		for _, id := range []string{"classic-three-strip", "minimal-three-strip", "night-three-strip", "editorial-four-grid", "five-filmstrip"} {
+			candidate := filepath.Join(framesDir, "templates", id+".json")
+			if !sameLocalPath(cfg.Frame.ConfigPath, candidate) {
+				continue
+			}
+			actual, readErr := os.ReadFile(candidate)
+			expected, embedErr := bundledFrameTemplates.ReadFile("frame-templates/" + id + ".json")
+			if readErr != nil || embedErr != nil || !bytes.Equal(actual, expected) {
+				break
+			}
+			slots, slotErr := render.New().SlotCount(context.Background(), candidate)
+			if slotErr != nil || slots > cfg.Capture.Shots {
+				break
+			}
+			updated := cfg
+			if migrateErr := installDefaultEditingCatalog(framesDir, &updated); migrateErr != nil {
+				return fmt.Errorf("upgrade starter catalog: %w", migrateErr)
+			}
+			updated.Frame.DefaultPackage = id
+			updated.Frame.ConfigPath = filepath.Join(framesDir, "packages", id, "1.0.0", "definition.json")
+			if saveErr := stationconfig.Save(configPath, updated); saveErr != nil {
+				return fmt.Errorf("save starter catalog upgrade: %w", saveErr)
+			}
+			cfg = updated
+			break
+		}
 	}
 
 	// Camera backends are OS-specific. A profile moved between Windows and

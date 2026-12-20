@@ -76,3 +76,36 @@ func TestStarterCatalogNewProfileAndExistingProfilePreserved(t *testing.T) {
 		t.Fatalf("existing profile was changed: %+v", reloaded.Frame)
 	}
 }
+
+func TestUpgradeUnmodifiedLegacyStarterCatalog(t *testing.T) {
+	base := t.TempDir()
+	app := NewApp()
+	app.playerDataDir = base
+	settings, err := app.GetPlayerSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := stationconfig.Load(settings.ConfigPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Frame.ConfigPath = filepath.Join(base, "frames", "templates", "classic-three-strip.json")
+	cfg.Frame.AllowedPackages = nil
+	cfg.Frame.DefaultPackage = ""
+	cfg.Frame.AllowedFilterPresets = nil
+	if err := stationconfig.Save(settings.ConfigPath, cfg); err != nil {
+		t.Fatal(err)
+	}
+	next := NewApp()
+	next.playerDataDir = base
+	if _, err := next.GetPlayerSettings(); err != nil {
+		t.Fatal(err)
+	}
+	upgraded, err := stationconfig.Load(settings.ConfigPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if upgraded.Frame.DefaultPackage != "classic-three-strip" || len(upgraded.Frame.AllowedPackages) != 5 || len(upgraded.Frame.AllowedFilterPresets) != 10 {
+		t.Fatalf("upgrade failed: %+v", upgraded.Frame)
+	}
+}
