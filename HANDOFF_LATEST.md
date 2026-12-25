@@ -2116,3 +2116,8 @@ The next independent preparation is the Cloud identity foundation's real Postgre
 
 - Re-ran focused root session/workflow/output/delivery tests and desktop editing, recovery, timed-session, catalog migration and package tests on Windows; all passed. Windows CI run 50653768733 passed for b6cfbec6a9fc398ca1b6091dfa9332ab5e0406d4; the unsigned package manifest reports clean source at that commit.
 - Published prerelease https://github.com/dongsinhho/PhotoBooth/releases/tag/v0.1.0-preview.2 after the owner explicitly requested updating the public download. Installer SHA-256 95f591b000f7026126b2e24a7e7fa93353da9ad4bcc6fae7d01627423d16e3fe matched both CI and GitHub asset digest; Authenticode is NotSigned. Release notes disclose first-install system-wide SMB changes, preview status, hardware limits and the declined Foundation application. No physical printer, native Ubuntu desktop, removable media or power-loss test was performed in this slice.
+
+## 127. Mobile website and operator guide
+
+- Expanded the public website guide with Windows installation, checksum instructions, guest capture/edit/save flow, Operator entry/PIN, session settings, frames, export, retention and network limitations. Preserves unsigned-installer and machine-wide SMB warnings; no device changes were made.
+- Used local Edge with Playwright viewport emulation at 320, 375, 390, 768 and 1440 CSS px: no document-level horizontal overflow, both real Wails screenshot assets decoded, navigation link targets measured 44 px high, and the checksum details element opened. The 375 px Operator section was visually inspected. This is browser emulation, not physical-phone acceptance.
