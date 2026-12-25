@@ -2,6 +2,8 @@
 
 PhotoBooth là phần mềm mã nguồn mở dành cho người tự làm booth. Bản 0.1.0-preview.2 là bản thử nghiệm sớm: hãy dùng máy thử và ảnh thử, không phụ thuộc vào ứng dụng trong sự kiện quan trọng.
 
+Nếu bạn muốn xem từng bước kèm hình minh họa, hãy mở [hướng dẫn trên trang PhotoBooth](https://dongsinhho.github.io/PhotoBooth/). Trang cũng có phần hướng dẫn riêng cho người vận hành booth.
+
 ## Trước khi tải
 
 - Cần Windows 11 x64, Microsoft Edge WebView2 Runtime, camera tương thích và đủ dung lượng lưu ảnh. Logitech B525 đã được kiểm tra trên một máy Windows 11; camera khác cần thử riêng.
