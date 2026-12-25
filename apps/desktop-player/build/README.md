@@ -1,8 +1,8 @@
 # Build Directory
 
-The build directory is used to house all the build files and assets for your application.
+The build directory contains the files and assets used to build the application.
 
-The structure is:
+It contains:
 
 * bin - Output directory
 * darwin - macOS specific files
@@ -15,7 +15,7 @@ These may be customised and used as part of the build. To return these files to 
 and
 build with `wails build`.
 
-The directory contains the following files:
+The directory contains:
 
 - `Info.plist` - the main plist file used for Mac builds. It is used when building using `wails build`.
 - `Info.dev.plist` - same as the main plist file but used when building using `wails dev`.

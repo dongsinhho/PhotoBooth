@@ -7,7 +7,7 @@
 
 PhotoBooth does not need to beat incumbents feature-for-feature or convince stable shops to migrate. The primary audience is people setting up new booths who can choose software before committing to a vendor workflow. Competitors are useful context for setting expectations and avoiding false claims, not targets to defeat.
 
-The gradual-growth hypothesis: a free-to-use commercial app, reuse of existing hardware, self-service setup, configurable application behavior, and optional paid support can earn users over time through reliability and useful documentation. This is not proof that the market lacks alternatives.
+The gradual-growth hypothesis is that a free-to-use commercial app, reuse of existing hardware, self-service setup, configurable application behavior, and optional paid support can earn users over time through reliability and useful documentation. This is not proof that the market lacks alternatives.
 
 ## Public-source comparison
 

@@ -31,7 +31,7 @@ For the tested ShinPc queue, Landscape=true plus FlipVertical=true matches the c
 
 ## Output contract
 
-The printer target returns queued only after GDI EndDoc succeeds and includes the job ID returned by StartDocW. This confirms that Windows accepted the spool job; it does not confirm that physical paper emerged. The tool reports physical_print_confirmed=false deliberately.
+The printer target returns queued only after GDI EndDoc succeeds and includes the job ID returned by StartDocW. This confirms that Windows accepted the spool job; it does not confirm that physical paper emerged. The tool deliberately reports physical_print_confirmed=false.
 
 No queue defaults, registry, driver, port monitor, station configuration or Wails Settings are changed by the smoke. The selected queue's existing port monitor may run its configured post-print command. Inspect and trust that local command before running a test; the DS-RX1 virtual test on ShinPc used a local converter that transformed DNP raster data to JPEG and did not send data over the network.
 

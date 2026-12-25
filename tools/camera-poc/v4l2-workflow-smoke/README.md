@@ -9,7 +9,7 @@ go run ./tools/camera-poc/v4l2-workflow-smoke \
 
 The smoke creates isolated temporary session and output directories, runs three captures through the real `workflow.Runner`, renders `tools/camera-poc/sample-frame.json`, sends the result through `output.NewLocal`, fully decodes each capture/render/local-output JPEG, and removes the temporary workspace on exit.
 
-This is an experimental integration acceptance tool. It does not enable `camera.provider=v4l2` in the station config and does not by itself validate USB hotplug recovery, printing, native Ubuntu direct-USB support, or production kiosk deployment. On both success and failure, the smoke removes its isolated temporary workspace before exiting.
+This is an experimental integration acceptance tool. It does not enable `camera.provider=v4l2` in the station config and does not by itself validate USB hotplug recovery, printing, native Ubuntu direct-USB support, or production kiosk deployment. The smoke removes its isolated temporary workspace before exiting, whether it succeeds or fails.
 
 
 ## Optional in-process USB hotplug recovery test

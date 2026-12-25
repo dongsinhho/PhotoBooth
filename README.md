@@ -6,7 +6,7 @@ Status: Wails v2.17.1 is selected as the production desktop UI for Windows 11 x6
 
 ## Current engineering handoff
 
-The latest implementation state, verified test results, environment constraints and next acceptance gates are tracked in [HANDOFF_LATEST.md](HANDOFF_LATEST.md).
+See [HANDOFF_LATEST.md](HANDOFF_LATEST.md) for the latest implementation state, verified test results, environment constraints and acceptance gates.
 
 ## Self-service setup and support
 
@@ -29,7 +29,7 @@ From the repository root, run:
 .\run-photobooth.ps1
 ```
 
-This builds the Vite frontend and Wails Windows app, then starts `apps/desktop-player/build/bin/PhotoBooth.exe`. The app opens on the Idle screen; with the reference B525 connected, the local live preview appears there. Preview intentionally stops while a capture session or Settings is active, and resumes when the player returns to Idle.
+This builds the Vite frontend and Wails Windows app, then starts `apps/desktop-player/build/bin/PhotoBooth.exe`. The app opens on the Idle screen. With the reference B525 connected, it shows a local live preview. The preview stops while a capture session or Settings is active, then resumes when the player returns to Idle.
 
 Requirements: Windows 11 x64 with WebView2 Runtime, Node.js/npm, Go automatic toolchain selection, and Wails CLI v2.17.1. The desktop module requires Go 1.26.0 or newer without changing the root core's Go 1.24.8 baseline.
 
@@ -74,7 +74,7 @@ For a real B525 on Windows, explicitly select the physical camera:
 go run ./apps/booth-player --config ./examples/store-config-v2.json --camera=windowsmf --device="B525 HD Webcam" --countdown=0s --interval=0s
 ```
 
-CLI flags only override settings when explicitly supplied; omitted flags retain the config values. StoreConfig schema v2 supports camera/capture/frame/local-storage settings, local media delivery, disabled/free payment and an operator-managed printer block. Printer settings default to disabled and do not activate guest printing. Schema-v1 profiles remain readable and migrate in memory to v2; Load does not rewrite the source file until an explicit Save. Unknown fields, unsupported schema versions, invalid values and unimplemented cloud/payment modes fail validation. See [STORE_CONFIG.md](docs/knowledge-base/STORE_CONFIG.md). The same config package backs the Wails prototype's **Settings & frame** screen, which persists shot count, countdown, interval and frame path locally after validating frame slots; the printer block is preserved but not exposed in that UI. The Wails module remains isolated from the core toolchain; launch the Windows UI candidate from the repository root with `./run-photobooth.ps1`. It is not production-certified and does not expose cloud/payment options.
+CLI flags override settings only when supplied; omitted flags leave the config values unchanged. StoreConfig schema v2 supports camera/capture/frame/local-storage settings, local media delivery, disabled/free payment and an operator-managed printer block. Printer settings default to disabled and do not activate guest printing. Schema-v1 profiles remain readable and migrate in memory to v2; Load does not rewrite the source file until an explicit Save. Unknown fields, unsupported schema versions, invalid values and unimplemented cloud/payment modes fail validation. See [STORE_CONFIG.md](docs/knowledge-base/STORE_CONFIG.md). The same config package backs the Wails prototype's **Settings & frame** screen, which persists shot count, countdown, interval and frame path locally after validating frame slots; the printer block is preserved but not exposed in that UI. The Wails module remains isolated from the core toolchain; launch the Windows UI candidate from the repository root with `./run-photobooth.ps1`. It is not production-certified and does not expose cloud/payment options.
 
 ## Local frame packages (schema v1)
 
@@ -93,7 +93,7 @@ Schema v1 only supports a manifest, one frame JSON definition, one optional prev
 
 ## Local data retention (opt-in)
 
-The separate retention CLI can list old local session/output directories. It does not run when the booth player starts. Both `storage.session_retention_days` and `storage.output_retention_days` default to `0` (disabled); the CLI can override them without changing the profile.
+Use the separate retention CLI to list old local session/output directories. It does not run when the booth player starts. Both `storage.session_retention_days` and `storage.output_retention_days` default to `0` (disabled); the CLI can override them without changing the profile.
 
 First run a read-only plan against the intended booth profile:
 
@@ -109,7 +109,7 @@ $digest = 'PASTE_THE_REVIEWED_PLAN_DIGEST_HERE'
 go run ./apps/retention-cleanup --config $config --session-days 30 --output-days 30 --apply --confirm-plan $digest
 ~~~
 
-The placeholder is not a real token. Apply refuses a missing or mismatched digest. If eligible data changes between review and apply, run a new dry-run and review it again. Only complete recognized PhotoBooth sessions and finalized `photo.jpg` output directories are candidates; symlinks, incomplete sessions, temporary files and unknown layouts are left untouched. This is not secure erasure and is not a substitute for backups. See [LOCAL_DATA_RETENTION.md](docs/knowledge-base/LOCAL_DATA_RETENTION.md) and [ADR 0018](docs/adr/0018-opt-in-local-data-retention.md).
+The placeholder is not a real token. Apply refuses a missing or mismatched digest. If eligible data changes after your review, run and review a new dry-run before applying. Only complete recognized PhotoBooth sessions and finalized `photo.jpg` output directories are candidates; symlinks, incomplete sessions, temporary files and unknown layouts are left untouched. This is not secure erasure and is not a substitute for backups. See [LOCAL_DATA_RETENTION.md](docs/knowledge-base/LOCAL_DATA_RETENTION.md) and [ADR 0018](docs/adr/0018-opt-in-local-data-retention.md).
 
 On 2026-10-25, three consecutive runs of the built executable initially established the capture-render-save path. A later 100-session reliability batch completed 300/300 captures, 100 renders and 100 local copies; all 500 JPEGs decoded with expected dimensions. Mean session wall time was 0.919 s, median 0.910 s, p95 0.960 s. The earlier pre-adaptive-render phase timings are historical. This is a repeated fresh-process reliability test, not a long-lived kiosk or production certification.
 
@@ -149,7 +149,7 @@ Help booth operators reuse cameras, computers, and printers they already own. Th
 
 The player contains the kiosk UI and supported settings, session orchestrator, camera provider, render pipeline, print/export adapter, optional payment adapter, optional media-delivery adapter, and local database/asset/photo store. The optional cloud platform may provide the Go API, content catalog, orders/entitlements, and object storage/CDN.
 
-This is a target proposal, not a description of implemented code.
+This describes the proposed target, not the implemented code.
 
 ## Initial technical direction
 

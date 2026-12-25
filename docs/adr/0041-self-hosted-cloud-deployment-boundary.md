@@ -20,7 +20,7 @@ The phrase "PhotoBooth cloud" describes the optional remote media-delivery servi
 
 ## Proposed first deployment profile
 
-A simple single-node deployment is preferred until usage demonstrates a need to split components:
+Prefer a simple single-node deployment until usage demonstrates a need to split components:
 
 1. One Go modular-monolith API process, with background maintenance workers in-process initially.
 2. One self-hosted relational database service with durable volume and tested backup/restore.

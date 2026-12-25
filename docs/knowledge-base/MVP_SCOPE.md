@@ -14,7 +14,7 @@ Prove reliable capture-to-output on real hardware while laying architecture foun
 6. Complete the core capture/render/output workflow without Internet.
 7. Validate one OS/hardware combination end-to-end. Define Linux as a target, then run a separate validation spike on an agreed distro and supported camera.
 8. Define configuration models for media delivery and payment even if the initial pilot enables only one mode of each.
-9. Make free/no-payment sessions work without a payment provider being configured.
+9. Make free/no-payment sessions work without configuring a payment provider.
 
 ## Acceptance checks
 - Expected number of captures is produced, or a clear recovery/error state is shown.

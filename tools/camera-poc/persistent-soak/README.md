@@ -14,7 +14,7 @@ From repository root, use the PowerShell wrapper for a preflight, periodic Windo
 
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\\tools\\camera-poc\\run-persistent-endurance.ps1 -Sessions 1000 -Shots 3 -WatchdogMinutes 60
 
-This performs 1,000 real B525 sessions (3,000 captures) and verifies 5,000 JPEG files. The report/metrics are written to a timestamped folder in `%TEMP%`; test images and the temporary executable are deleted afterward. Use `-Sessions 1` to test the wrapper on one real session before beginning a long run.
+This performs 1,000 real B525 sessions (3,000 captures) and verifies 5,000 JPEG files. The reports and metrics are written to a timestamped folder in `%TEMP%`; test images and the temporary executable are deleted afterward. Use `-Sessions 1` to test the wrapper on one real session before beginning a long run.
 
 ## Run 100 sessions in one process
 
