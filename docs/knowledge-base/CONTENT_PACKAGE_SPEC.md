@@ -19,7 +19,7 @@ example-package/
 └── LICENSE.txt
 ~~~
 
-Names are illustrative, not a final compatibility contract. The currently implemented .pbframe archive is intentionally narrower: manifest.json, definition.json, one optional preview PNG/JPEG and optional LICENSE.txt. Its exact paths, manifest fields, limits and activation/rollback lifecycle are defined in [FRAME_PACKAGE_FORMAT.md](FRAME_PACKAGE_FORMAT.md). Do not treat this illustrative layout as the installed package schema.
+These names are illustrative, not a final compatibility contract. The implemented .pbframe archive has a narrower scope: manifest.json, definition.json, one optional preview PNG/JPEG and optional LICENSE.txt. Its exact paths, manifest fields, limits and activation/rollback lifecycle are defined in [FRAME_PACKAGE_FORMAT.md](FRAME_PACKAGE_FORMAT.md). Do not treat this illustrative layout as the installed package schema.
 
 ## Manifest fields to define
 - packageId: stable unique ID.

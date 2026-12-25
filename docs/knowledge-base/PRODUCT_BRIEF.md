@@ -37,7 +37,7 @@ Build reliable, cross-platform photobooth software that lets operators reuse cam
 
 ## Differentiation hypothesis
 
-The primary value proposition is lowering upfront software cost and allowing operators to reuse existing equipment, while retaining flexible configuration and optional paid expert help. Validate this with real operators; do not assume price alone is sufficient to motivate migration.
+The proposed value is lower upfront software cost and the ability to reuse existing equipment, with flexible configuration and optional paid expert help. Validate this with real operators; do not assume price alone is sufficient to motivate migration.
 
 ## Product principles
 

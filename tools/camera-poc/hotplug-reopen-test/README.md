@@ -1,6 +1,6 @@
 # Physical USB hot-unplug/replug recovery test
 
-This is a manual, hardware-dependent test of the same `camera/recovery` decorator used by the Windows Media Foundation booth-player path. It is intentionally kept separate from automated tests because it requires physically unplugging and reconnecting a real camera.
+This is a manual, hardware-dependent test of the same `camera/recovery` decorator used by the Windows Media Foundation booth-player path. It is separate from automated tests because it requires physically unplugging and reconnecting a real camera.
 
 ## Run
 
@@ -13,7 +13,7 @@ go run .
 
 The harness opens the B525 and captures repeatedly in one long-lived Go process. When you unplug the USB cable, it waits for the stream read to fail, closes the invalid provider, and retries opening the device for up to 30 attempts with capped linear backoff (roughly 28 seconds of retry delays, plus device open/close time). Reconnect the webcam while those attempts are running. A passing run prints `AUTO_RECOVERY_SUCCEEDED` and `CAPTURE_OK_AFTER_RECOVERY` without restarting the process.
 
-The harness continues to capture after recovery, up to 600 attempts. At the end it reports counts and the result of closing the provider. Stop the run with Ctrl+C only if needed; a normal complete run takes several minutes.
+After recovery, the harness continues capturing for up to 600 attempts. At the end it reports counts and the result of closing the provider. Stop the run with Ctrl+C only if needed; a normal complete run takes several minutes.
 
 ## What a pass proves
 

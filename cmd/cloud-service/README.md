@@ -1,6 +1,6 @@
 # PhotoBooth Cloud Service
 
-This is the self-hosted PhotoBooth cloud API process in the existing Go modular monolith. It is an implementation baseline, not yet a public-ready deployment.
+This self-hosted PhotoBooth cloud API runs in the existing Go modular monolith. It is an implementation baseline and is not yet ready for public deployment.
 
 ## Requirements and local run
 
@@ -29,7 +29,7 @@ On startup the process connects to PostgreSQL and applies ordered embedded SQL m
 
 ## Tenant and account lifecycle
 
-1. **Initial bootstrap:** set `PHOTOBOOTH_CLOUD_SETUP_TOKEN`, then call `POST /v1/setup` with `setup_token`, `email`, `password` (12+ bytes), `tenant_name` and `store_name`. It creates the first tenant, owner account and initial store, then returns a 12-hour account bearer token. This operation is globally one-time. Remove the setup secret after success.
+1. **Initial bootstrap:** set `PHOTOBOOTH_CLOUD_SETUP_TOKEN`, then call `POST /v1/setup` with `setup_token`, `email`, `password` (12+ bytes), `tenant_name` and `store_name`. It creates the first tenant, owner account and initial store, then returns a 12-hour account bearer token. This operation can run only once globally. Remove the setup secret after success.
 2. **Additional shops/tenants:** the project-owner's trusted provisioning tool calls `POST /v1/tenants` with header `X-PhotoBooth-Provisioning-Token` and body `tenant_name`, `store_name`, `owner_email`, `owner_password`. It creates a separate tenant, first store and owner account. This is deliberately a private platform operation, not public self-registration; do not put the provisioning token in a browser or booth.
 3. `POST /v1/auth/login` accepts email/password and returns a 12-hour account bearer token. `GET /v1/auth/me`, `GET /v1/stores`, `POST /v1/stores`, `GET /v1/stores/{store_id}/stations` and `POST /v1/stations/{station_id}/revoke` require that token. `POST /v1/auth/logout` revokes the current account session.
 

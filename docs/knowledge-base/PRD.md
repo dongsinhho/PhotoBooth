@@ -12,7 +12,7 @@ The project does not sell hardware. Optional paid services may include setup, tr
 
 ## 2. Problem hypothesis
 
-People building their first booth may prefer assembling a solution from available or used hardware rather than purchasing a complete bundled system. They need software that is possible to install and configure themselves, with honest hardware compatibility and reliable photo output.
+People building their first booth may prefer assembling a solution from available or used hardware rather than purchasing a complete bundled system. They need software they can install and configure themselves, with honest hardware compatibility information and reliable photo output.
 
 This is a hypothesis, not a proven market fact. The project will use technical proof, voluntary setup feedback, successful installations, and repeat usage to validate it. Formal interviews and conversion from incumbent software are not required gates.
 

@@ -3,7 +3,7 @@
 **Applies to:** current development alpha and the documented Logitech B525 / Windows 11 reference setup\
 **Last reviewed:** 2026-10-30
 
-This guide is symptom-oriented. Try the low-risk checks first. Do not repeatedly start camera processes while another application owns the device. Do not send guest photos, QR/payment details, credentials, or unredacted personal paths in an issue.
+Start with the low-risk checks for your symptom. Do not repeatedly start camera processes while another application owns the device. Do not send guest photos, QR/payment details, credentials or unredacted personal paths in an issue.
 
 ## Before diagnosing
 
@@ -29,7 +29,7 @@ The Media Foundation provider has a bounded reconnect window; it does not retry 
 
 ## Camera is busy / HRESULT 0xC00D3704
 
-The recorded B525 contention test observed this when another process held the camera.
+In the B525 contention test, this occurred when another process held the camera.
 
 - Close the process that is using the camera.
 - Wait briefly for Windows to release it.
@@ -40,7 +40,7 @@ The error is not proof that the camera is defective. The existing diagnostic map
 
 ## Camera disconnects during a capture
 
-The B525 recovery harness passed a physical unplug/replug test in one process: the provider reopened after the device returned and the same in-flight capture completed. This is evidence for that host/device/provider combination only.
+In a physical B525 unplug/replug test, the provider reopened after the device returned and completed the same in-flight capture in one process. The result applies only to that host/device/provider combination.
 
 - Reconnect the same camera and USB cable.
 - Let Windows finish device enumeration.
@@ -61,7 +61,7 @@ For a useful quality report:
 - Use the controlled checker documented in `tools/camera-poc/README.md`.
 - Include whether the scene is representative booth/portrait lighting.
 
-A 9/9 coarse darkness/first-shot consistency result was recorded in a morning B525 test, but the scene was still not representative booth lighting. Do not treat this as final image-quality certification.
+A morning B525 test recorded a 9/9 coarse darkness/first-shot consistency result, but the scene did not have representative booth lighting. This is not final image-quality certification.
 
 ## Session fails because the frame slot count does not match
 
@@ -90,14 +90,14 @@ The profile is normally at:
 
 `%LOCALAPPDATA%\PhotoBooth\store-config-v1.json`
 
-The prototype intentionally does not silently overwrite a corrupt/unsupported profile.
+The prototype does not silently overwrite a corrupt or unsupported profile.
 
 - Back up the file before attempting repair.
 - Open Settings & frame and use the UI's repair/save path with a valid frame and matching shot count.
 - Do not delete the profile unless you understand which local settings it contains.
 - The first Wails launch can initialize defaults if no profile exists.
 
-The UI profile and root CLI config may be different files. Confirm which command/app is reading the config before editing it.
+The UI profile and root CLI config may be different files. Before editing, check which config the command or app reads.
 
 ## The Wails app does not build or start
 
@@ -127,7 +127,7 @@ Use the exact failed session ID and the same station config. The command verifie
 
 ## Data retention / cleanup
 
-Do not use `--apply` until you have inspected the dry-run paths. The retention tool is disabled by default and is not run on player startup.
+Inspect the dry-run paths before using `--apply`. The retention tool is disabled by default and does not run when the player starts.
 
 - Run a dry-run.
 - Review every candidate directory.

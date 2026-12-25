@@ -15,7 +15,7 @@ Wails v2.17.1 is the selected desktop UI framework for the Windows 11 x64 and Ub
 
 ## Toolchain note
 
-This desktop module uses Wails v2.17.1 and Go 1.26.0. It remains a nested module so the root Go core keeps its Go 1.24.8 toolchain. Keep the Wails version and its Go toolchain pinned consistently across both platform build workflows. Wails v2 Linux builds additionally require GTK3 and WebKit2GTK development/runtime packages; Windows success alone is not Linux UI validation.
+This desktop module uses Wails v2.17.1 and Go 1.26.0. Keeping it nested lets the root Go core retain its Go 1.24.8 toolchain. Keep the Wails version and its Go toolchain pinned consistently across both platform build workflows. Wails v2 Linux builds additionally require GTK3 and WebKit2GTK development/runtime packages; Windows success alone is not Linux UI validation.
 
 ## Run a visible demo window
 
@@ -33,13 +33,13 @@ Customer Mode starts fullscreen by default on every normal launch. The authentic
 
 The same screen has a **Frame packages** area. Choose a .pbframe file, validate it, install it locally, then explicitly activate a listed package. Activation adjusts the shot count to the validated frame slot count and preserves the prior frame for rollback. Rollback restores a verified copy while keeping installed package versions. Remove deletes only an inactive package version, and the core refuses it while the version is needed by the active profile, a pending activation, or rollback. Package v1 is offline and declarative only; it has no scripts, themes, remote downloads, signatures or marketplace. See [FRAME_PACKAGE_FORMAT.md](../../../docs/knowledge-base/FRAME_PACKAGE_FORMAT.md).
 
-Settings-screen UI smoke (opens the settings view, checks accessible controls, then cancels without saving or capturing photos):
+Run the settings-screen UI smoke to open Settings, check its accessible controls and cancel without saving or capturing photos:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\ui-settings-smoke.ps1
 ```
 
-The smoke sets a unique temporary PHOTOBOOTH_DATA_DIR and removes it on exit; it does not touch the operator's real profile or open a camera. It waits for the Settings heading after opening the view so the idle-preview stop/close barrier has completed before accessibility assertions run.
+The smoke uses a unique temporary PHOTOBOOTH_DATA_DIR and removes it on exit. It does not touch the operator's real profile or open a camera. It waits for the Settings heading after opening the view so the idle-preview stop/close barrier has completed before accessibility assertions run.
 
 To verify local settings persistence across a real app process restart (save in the first PhotoBooth.exe process, close it, start a second process against the same disposable profile, and verify values reload):
 ~~~powershell
@@ -54,7 +54,7 @@ Full local frame package UI smoke (pass a valid test .pbframe; the script valida
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\ui-frame-package-smoke.ps1 -PackagePath C:\path\to\sample.pbframe
 ~~~
 
-The package smoke also uses a unique temporary PHOTOBOOTH_DATA_DIR and cleans it on exit. Create fixtures with the root CLI, documented in docs/knowledge-base/FRAME_PACKAGE_FORMAT.md.
+The package smoke uses a unique temporary PHOTOBOOTH_DATA_DIR and cleans it on exit. Create fixtures with the root CLI as described in docs/knowledge-base/FRAME_PACKAGE_FORMAT.md.
 
 ## Build and measure the bridge
 
@@ -65,7 +65,7 @@ $env:PHOTOBOOTH_UI_SPIKE_REPORT = Join-Path $env:TEMP 'photobooth-desktop-ui-rep
 Get-Content $env:PHOTOBOOTH_UI_SPIKE_REPORT
 ```
 
-The benchmark report records the UI-ready time and p50/p95/mean binding latency. The external PowerShell harness should sample the executable's working set and private bytes while it runs. These results measure the shell and binding only; they do not measure the real camera path, frame renderer, printer, or a production kiosk session.
+The benchmark report records UI-ready time and p50/p95/mean binding latency. The external PowerShell harness should sample the executable's working set and private bytes during the run. These results measure the shell and binding only; they do not measure the real camera path, frame renderer, printer, or a production kiosk session.
 
 
 ## Real B525 camera quality smoke
@@ -90,7 +90,7 @@ Build the current Windows executable, connect the reference B525, then run this 
 .\ui-idle-preview-hotplug-smoke.ps1 -ExecutablePath .\build\bin\PhotoBooth.exe -UnplugObservationTimeoutSeconds 240 -ReconnectTimeoutSeconds 120 -PreviewResumeTimeoutSeconds 120 -RequireSamePortOnReconnect
 ~~~
 
-For a duration-controlled disconnect, add -MinimumUnplugHoldSeconds 60. The harness starts this timer only after Windows PnP confirms the original B525 instance has disappeared. It waits for the configured minimum before printing RECONNECT_B525_NOW, then records the PnP-unplug and PnP-return UTC timestamps plus the observed absence duration in its JSON report. If Windows sees the camera return before the required duration, the run fails instead of counting as a valid duration test. This smoke exercises idle preview only: it does not start a photo session and cleans its temporary station profile.
+To control the disconnect duration, add -MinimumUnplugHoldSeconds 60. The harness starts this timer only after Windows PnP confirms the original B525 instance has disappeared. It waits for the configured minimum before printing RECONNECT_B525_NOW, then records the PnP-unplug and PnP-return UTC timestamps plus the observed absence duration in its JSON report. If Windows sees the camera return too early, the run fails and does not count as a valid duration test. This smoke exercises idle preview only: it does not start a photo session and cleans its temporary station profile.
 
 
 ## Windows kiosk-mode smoke

@@ -16,6 +16,6 @@ Exit codes:
 
 The JSON report includes Linux kernel/architecture, `uvcvideo` module loaded/available state, `/sys/class/video4linux` presence, each `/dev/videoN` node's sysfs name/owner/group/mode and a best-effort read/write estimate from POSIX owner/group/other mode bits. This estimate does not account for ACLs or Linux capabilities.
 
-**Safety:** the diagnostic does not open camera device nodes, call V4L2 ioctls, change permissions/groups, load kernel modules, or start a stream. It is an inventory/preflight only, not proof that a camera can capture.
+**Safety:** the diagnostic does not open camera device nodes, call V4L2 ioctls, change permissions/groups, load kernel modules, or start a stream. This inventory is a preflight check; it does not prove that a camera can capture.
 
 For WSL2, USB devices are not passed through automatically. Follow Microsoft's [WSL USB connection guide](https://learn.microsoft.com/en-us/windows/wsl/connect-usb) to install usbipd-win, bind a USB device (Administrator required), and attach it to WSL. The attached device is unavailable to Windows until detached. Re-run this preflight after attachment, then validate the exact device/format before claiming support.

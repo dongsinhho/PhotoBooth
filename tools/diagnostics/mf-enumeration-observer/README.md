@@ -20,7 +20,7 @@ go vet ./...
 go run . -interval 500ms -duration 5s -output "$env:TEMP\photobooth-mf-enumeration-control.jsonl"
 ~~~
 
-The output path must not already exist. The tool refuses to overwrite a previous diagnostic file.
+Choose an output path that does not already exist. The tool refuses to overwrite a previous diagnostic file.
 
 ## Observe a physical hotplug cycle
 

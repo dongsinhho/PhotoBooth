@@ -2,7 +2,7 @@
 
 **Status:** Optional feedback aid; not a project gate
 **Target duration:** 15–25 minutes
-**Purpose:** Use only if a prospective user voluntarily offers feedback. The core plan does not depend on conducting formal interviews.
+**Purpose:** Use this guide only when a prospective user voluntarily offers feedback. The core plan does not depend on formal interviews.
 
 ## Principles
 

@@ -68,7 +68,7 @@ Start with payment disabled and local-only output to prove capture reliability. 
 
 ## Product decision follow-up (2026-11-21)
 
-The desired future payment scope includes both alternatives below. They are not implemented or enabled by this note; the existing default remains disabled/free.
+The desired future payment scope includes both alternatives below. This note does not implement or enable them; the existing default remains disabled/free.
 
 ### Provider-verified VietQR
 

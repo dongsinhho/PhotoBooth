@@ -8,7 +8,7 @@ If a future application is accepted: free code signing provided by SignPath.io, 
 
 The SignPath Foundation certificate identifies SignPath Foundation as the Windows publisher. It is not a personal code-signing certificate for the PhotoBooth maintainer. SignPath holds the signing private key in its HSM.
 
-The project intends to sign official Windows release artifacts built from this public source repository using the SignPath GitHub Trusted Build integration. Signing will only be enabled after SignPath Foundation accepts the project and the trusted build/signing policy is configured.
+The project intends to use the SignPath GitHub Trusted Build integration to sign official Windows release artifacts built from this public repository. Signing will only be enabled after SignPath Foundation accepts the project and the trusted build/signing policy is configured.
 
 ## Source and build
 
@@ -21,20 +21,20 @@ The project intends to sign official Windows release artifacts built from this p
 
 ## Team roles
 
-SignPath requires clearly assigned author, reviewer and approver responsibilities. The repository is currently maintained by one owner; independent reviewer and release-approver assignments are not yet established.
+SignPath requires assigned authors, reviewers and approvers. One owner currently maintains the repository; independent reviewer and release-approver assignments are not yet established.
 
 - **Author/maintainer:** GitHub repository owner, `@dongsinhho`.
 - **Reviewer:** To be assigned through repository review/branch protection before production signing.
 - **Release approver:** To be assigned and configured in SignPath before production signing.
 - **Policy:** No release will be submitted for signing until the reviewer/approver process is configured and every required approval is obtained.
 
-Do not interpret these role descriptions as evidence that SignPath has approved the project or that the required role setup is complete.
+These role descriptions do not mean SignPath has approved the project or that the required role setup is complete.
 
 ## Privacy
 
 PhotoBooth is designed for local-first operation. This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
 
-Optional features such as configured cloud photo delivery or payment verification may communicate with services explicitly selected and configured by the operator. Such features must be documented and must not be enabled silently.
+Optional features such as cloud photo delivery or payment verification may communicate with services the operator explicitly selects and configures. Such features must be documented and must not be enabled silently.
 
 ## Release approval and verification
 

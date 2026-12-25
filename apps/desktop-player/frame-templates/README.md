@@ -1,6 +1,6 @@
 # Starter frame templates
 
-These local declarative frame JSON files can be selected from Operator Settings ? Frame JSON file.
+Select these local declarative frame JSON files from Operator Settings ? Frame JSON file.
 
 - minimal-three-strip.json: three vertically stacked portrait photos.
 - editorial-four-grid.json: four-photo editorial grid.
