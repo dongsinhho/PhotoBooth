@@ -2121,3 +2121,8 @@ The next independent preparation is the Cloud identity foundation's real Postgre
 
 - Expanded the public website guide with Windows installation, checksum instructions, guest capture/edit/save flow, Operator entry/PIN, session settings, frames, export, retention and network limitations. Preserves unsigned-installer and machine-wide SMB warnings; no device changes were made.
 - Used local Edge with Playwright viewport emulation at 320, 375, 390, 768 and 1440 CSS px: no document-level horizontal overflow, both real Wails screenshot assets decoded, navigation link targets measured 44 px high, and the checksum details element opened. The 375 px Operator section was visually inspected. This is browser emulation, not physical-phone acceptance.
+
+## 128. Public site UI review
+
+- Replaced decorative hero art with a real Wails screenshot explicitly captioned as synthetic sample data, improved Vietnamese text contrast and heading/figure hierarchy, added keyboard skip link and focus states, improved navigation and responsive layouts at tablet/mobile breakpoints. Existing download, unsigned and SMB warnings are retained.
+- Local Edge/Playwright tests passed at 320, 375, 390, 700, 701, 768, 800, 801, 1024 and 1440 CSS px: no page-level horizontal overflow, anchor targets and image alt text present, images decoded, keyboard skip link and checksum disclosure work. Axe WCAG 2 A/AA and 2.1 A/AA checks at 320, 375, 768 and 1440 returned no automated violations. Visual desktop and mobile screenshots were inspected. Emulation is not a physical-device test, and automated accessibility checks do not cover every issue.
